@@ -105,7 +105,8 @@ function ring(c,n){let off=25,s='';
 let hSist='1';try{const v=localStorage.getItem('planograma_hsist');if(v===''||v==='10'||v==='20')hSist=v}catch{}
 const hSistOk=r=>!hSist||(hSist==='1'?isCD(r):r._sist===hSist);
 const setHSist=v=>{hSist=v;try{localStorage.setItem('planograma_hsist',v)}catch{}renderHome()};
-function renderHome(){if(abrindo)return;let n=allRecords.length;   // v72: na abertura ficam os esqueletos até os dados chegarem
+let homeEspera=true;   // v90 (Lohan): na abertura o Resumo é o ÚLTIMO a ser desenhado (depois de Produtos, Pedido e preços) — nuvem.js › depoisDeAbrir libera
+function renderHome(){if(abrindo||homeEspera)return;let n=allRecords.length;   // v72: na abertura ficam os esqueletos até os dados chegarem
 renderBan();
  {const f=[!estoqueLoaded&&'Cobertura',!transitLoaded&&'Trânsito'].filter(Boolean),e=$('h-parc');e.hidden=!n||!f.length;   // v83: relatório faltando → avisa que os números são parciais
   if(n&&f.length)e.textContent=`⚠ Sem o relatório de ${f.join(' e ')}: números parciais${!transitLoaded?' · a Ruptura CD só é calculada com o Trânsito':''}`}
@@ -129,7 +130,7 @@ renderBan();
  if(transitLoaded)K.push(['tr','Em trânsito','itens com entrada a caminho','var(--in)']);   // não é situação: faixa larga embaixo
  const pct=k=>{const v=c[k]/n*100;return v>0&&v<0.1?'&lt;0,1%':f1(v)+'%'};   // % de todos os produtos
  $('kpis').innerHTML=K.filter(k=>!(k[0]==='rcd'&&(hSist==='10'||hSist==='20'))).map(k=>`<button class="kpi${k[0]==='tr'?' kw':''}" data-k="${k[0]}" style="--c:${k[3]}" title="${k[2]}" type="button"><span class="n num">${f0(c[k[0]])}</span><span class="l"><b><span class="kg" aria-hidden="true">${k[0]==='tr'?'⇢':GLY[k[0]]}</span>${k[1]}</b></span><span class="kr"><i class="kb"><u style="width:${Math.max(2,c[k[0]]/n*100).toFixed(1)}%"></u></i><span class="pc num">${pct(k[0])}</span></span></button>`).join('');
- renderCats();renderTodo();renderTop(R)}
+ renderCats();renderTop(R)}
 /* v66 — MAIS VENDIDOS EM RISCO: os 10 de maior MDV em Ruptura loja ou Crítico, sem trânsito e fora do pedido (da sistemática escolhida no Resumo).
    Mesmo formato dos grupos do Pedido (abre/fecha) e o MESMO cartão das listas: deslize ← para pôr no pedido, ⓘ abre a ficha. */
 let topOpen=false;
@@ -139,19 +140,7 @@ function renderTop(R){const el=$('h-top');if(!el)return;const P=pedSet(),
   const d=$('h-topd');if(d)d.ontoggle=()=>{topOpen=d.open}}
 $('h-top').onclick=e=>{if(Date.now()<swBlock||!e.target.closest('.infb'))return;const c=e.target.closest('.p');if(c)openSheet(byProd.get(c.dataset.p))};
 /* Categorias com mais alertas — por sistemática. Só a Sist. 1 (CD) tem a divisão "dá para pedir" × "sem no CD" */
-/* ═══ PARA FAZER HOJE (nov/2026): o Resumo mostra o próximo passo, não só o estado. Cada linha só aparece se tiver itens
-   e abre Produtos já filtrado (F.todo). Conta só a Sistemática padrão (ENT0), como a lista abre. ═══ */
-const hojeISO=()=>ofISO(new Date());
-const axHoje=(e,t)=>!!e&&(t==='pf'?(e.pf.includes(hojeISO())||(e.pfp||[]).some(p=>hojeISO()>=p.ini&&hojeISO()<=p.fim)):e[t].includes(hojeISO()));
-const TODO={
-  critf:{ic:'🟠',t:'Críticos sem trânsito e fora do pedido',f:(r,P)=>r._k==='crit'&&!(transitLoaded&&r._t>0)&&!P.has(r.produto)&&!r._d},
-  enc:{ic:'📋',t:'Panfleto com Ruptura CD',f:r=>{const e=axBuild().get(r.produto);return !!(e&&e.enc)&&encCD(r)&&!(encPer&&encPer.fim&&hojeISO()>encPer.fim)}},
-  lam:{ic:'🧾',t:'Lâmina de hoje com ruptura ou crítico',f:r=>(r._k==='rup'||r._k==='crit')&&axHoje(axBuild().get(r.produto),'pf')},
-  of:{ic:'⭐',t:'Oferta de hoje com ruptura ou crítico',f:r=>(r._k==='rup'||r._k==='crit')&&axHoje(axBuild().get(r.produto),'of')},
-  neg:{ic:'▼',t:'Estoque negativo (conferir)',f:r=>r._e<0&&!r._d},
-  tratr:{ic:'🚚',t:`Trânsito atrasado (${TR_ATRASO}+ dias)`,f:r=>trAtrasado(r)},
-  trsaiu:{ic:'❓',t:'Saiu do trânsito sem entrar no estoque',f:r=>trSumiu(r)},
-  f20:{ic:'🏭',t:'Fornecedores (Sist. 20) com cobertura baixa',f:(r,P)=>r._sist==='20'&&(r._k==='rup'||r._k==='crit')&&!(transitLoaded&&r._t>0)&&!P.has(r.produto)&&!r._d,ent:'20'}};
+/* v90 (Lohan): o "Para fazer hoje" saiu do Resumo — a ideia vai ser retrabalhada. Os selos de Panfleto/Lâmina/Oferta nos cartões também saíram. */
 /* fornecedor: chave sem zeros à esquerda (o mesmo fornecedor vem como 00543219 e 543219) · nome para mostrar = "código · nome" */
 const fornKey=r=>{const t=fornTxt(r),m=/^0*(\d+)/.exec(t);return m?m[1]:t};
 const fornNome=r=>{const t=fornTxt(r),m=/^0*(\d+)\s*·\s*(.*)$/.exec(t);return m?m[1].padStart(8,'0')+' · '+m[2]:t};   // código sempre com 8 dígitos
@@ -181,7 +170,7 @@ const fgTit=o=>o?(o.nome||'Fornecedor '+[...o.cod][0]):'Sem fornecedor';
 const fgCod=o=>o&&o.cod.size?'cód. '+[...o.cod].sort().join(', '):'sem código';
 /* v70 (Lohan): sem "modo fornecedor" — tocar no fornecedor põe o nome dele no campo de busca e a lista mostra todos os itens dele,
    de qualquer sistemática (como uma busca: os filtros não escondem nada). Mexer no texto ou tocar no X volta à busca normal. */
-function fgEnter(k){clearTimeout(qT);F.fg=k;F.q='';F.todo='';F.forn='';todoP=null;{const o=fornIdx().get(k);$('q').value=(o&&o.cod.size?[...o.cod].sort().join(', ')+' · ':'')+fgTit(o)}fsugHide();$('q').blur();if(curTab==='prod')renderList(true);else go('prod')}   // v73: com o código, para diferenciar fornecedores de mesmo nome
+function fgEnter(k){clearTimeout(qT);F.fg=k;F.q='';F.forn='';{const o=fornIdx().get(k);$('q').value=(o&&o.cod.size?[...o.cod].sort().join(', ')+' · ':'')+fgTit(o)}fsugHide();$('q').blur();if(curTab==='prod')renderList(true);else go('prod')}   // v73: com o código, para diferenciar fornecedores de mesmo nome
 let fsugL=[],fsugI=-1,fsugAll=false;
 function fsugHide(){const el=$('fsug');fsugI=-1;fsugAll=false;if(el.hidden)return;el.hidden=true;el.innerHTML='';$('q').setAttribute('aria-expanded','false');$('q').removeAttribute('aria-activedescendant')}
 function fsugShow(){const q=$('q');if(F.fg||document.activeElement!==q||!allRecords.length)return fsugHide();
@@ -196,30 +185,6 @@ function fsugShow(){const q=$('q');if(F.fg||document.activeElement!==q||!allReco
  if(el.hidden){const f=q.closest('form');el.style.top=(f.offsetTop+f.offsetHeight+4)+'px';el.hidden=false;q.setAttribute('aria-expanded','true')}
  if(fsugI>=0){q.setAttribute('aria-activedescendant','fs-o'+fsugI);const o=$('fs-o'+fsugI);if(o)o.scrollIntoView({block:'nearest'})}else q.removeAttribute('aria-activedescendant')}
 /* escolheu o fornecedor: põe "código · nome" no campo, fecha o teclado e desenha a lista 1 vez */
-let todoF20=false;   // lista de fornecedores aberta no Resumo?
-const todoOk=r=>{if(!F.todo)return true;const T=TODO[F.todo];return !T||T.f(r,todoP||(todoP=pedSet()))};let todoP=null;
-function renderTodo(){const el=$('todo');if(!el)return;if(!allRecords.length){el.innerHTML='';return}
-  const P=pedSet(),c={};for(const k in TODO)c[k]=0;
-  const entPad=r=>ENT0==='1'?isCD(r):!ENT0||r._sist===ENT0;
-  const forn={};
-  for(const r of allRecords){if(r._sist==='20'){if(TODO.f20.f(r,P)){c.f20++;const k=fornKey(r);(forn[k]=forn[k]||{n:0,t:fornNome(r)}).n++}continue}
-    if(!entPad(r))continue;const esc_=cdRisk(r);for(const k in TODO)if(k!=='f20'&&(k==='enc'||k==='trsaiu'||k==='neg'||!esc_)&&TODO[k].f(r,P))c[k]++}   // v83: negativo entra mesmo sendo Ruptura CD (é erro de estoque, vale conferir)   // falta no CD fora (é o que a lista mostra)
-  const urg=pedido.filter(x=>!x.done&&x.u==='a'&&!inTransit(x)&&!x.rcd&&!pedFaltaCD(x)).length;   // igual ao que o Pedido mostra
-  const FS=Object.entries(forn).sort((a,b)=>b[1].n-a[1].n||a[1].t.localeCompare(b[1].t));
-  const L=Object.keys(TODO).filter(k=>c[k]).map(k=>`<li><a class="item-link item-content${k==='f20'?' td-f20'+(todoF20?' open':''):''}" data-todo="${k}"><div class="item-media td-ic">${TODO[k].ic}</div><div class="item-inner"><div class="item-title">${TODO[k].t}${k==='f20'?`<small>${f0(FS.length)} fornecedores · toque para ${todoF20?'fechar':'ver'}</small>`:''}</div><div class="item-after"><b class="num">${f0(c[k])}</b></div></div></a></li>`
-    +(k==='f20'&&todoF20?FS.map(([fk,v])=>`<li class="td-sub"><a class="item-link item-content" data-forn="${esc(fk)}"><div class="item-inner"><div class="item-title">${esc(v.t)}</div><div class="item-after"><b class="num">${f0(v.n)}</b></div></div></a></li>`).join(''):''));
-  const rv=rcdVelhos();
-  if(rv)L.push(`<li><a class="item-link item-content" data-todo="rcdv"><div class="item-media td-ic">⛔</div><div class="item-inner"><div class="item-title">Ruptura CD confirmada há ${RCD_VELHO}+ dias (reconferir)</div><div class="item-after"><b class="num">${f0(rv)}</b></div></div></a></li>`);
-  if(urg)L.unshift(`<li><a class="item-link item-content" data-todo="urg"><div class="item-media td-ic">🔥</div><div class="item-inner"><div class="item-title">Urgentes no pedido para pedir</div><div class="item-after"><b class="num">${f0(urg)}</b></div></div></a></li>`);
-  el.innerHTML=L.length?`<div class="block-title">Para fazer hoje</div><div class="list list-strong inset list-dividers todo-l"><ul>${L.join('')}</ul></div>`:''}
-$('todo').onclick=e=>{const fa=e.target.closest('[data-forn]');
-  if(fa){todoP=null;F={chip:'all',cat:'',q:'',sort:'cobt',ent:'20',todo:'f20',forn:fa.dataset.forn,src:'todo'};$('q').value='';return go('prod')}
-  const a=e.target.closest('[data-todo]');if(!a)return;const k=a.dataset.todo;
-  if(k==='urg')return go('ped');
-  if(k==='rcdv'){dropOpen.rup=true;return go('ped')}
-  if(k==='f20'){todoF20=!todoF20;return renderTodo()}
-  todoP=null;   // v83: não liga mais o F/CD salvo do aparelho — o atalho usa o critério dele (F.src)
-  F={chip:k==='enc'?'cd':'all',cat:'',q:'',sort:k==='tratr'?'trd':'cobt',ent:ENT0,todo:k,src:'todo'};$('q').value='';go('prod')};   // v73: Trânsito atrasado abre com os mais antigos primeiro
 /* ═══ HISTÓRICO LEVE (nov/2026): 1 resumo por data de planograma (% por situação, todos e só Sist. 1), últimos 60 dias.
    O Resumo mostra a tendência da ruptura com uma linha pequena — dá para ver se o trabalho está fazendo efeito. ═══ */
 const LSH='planograma_hist3';try{localStorage.removeItem('planograma_hist');localStorage.removeItem('planograma_hist2')}catch{}   // hist3 (v60): situações novas (Ruptura loja × Ruptura CD) — recomeça   // hist2: a conta mudou (sem falta no CD) — recomeça para não comparar com a conta antiga
@@ -277,18 +242,17 @@ function ensureVL(){if(vl)return vl;CH=medeCartao();
   return vl}
 window.addEventListener('resize',debounce(ajustaAltura,150));   // girou o celular / mudou o tamanho da letra: mede de novo
 function renderList(reset){if(abrindo)return;   // v72: o texto digitado fica guardado em F.q e é aplicado quando os dados chegam
-todoP=null;   // o conjunto do pedido do "Para fazer hoje" é refeito a cada lista
 const T=toks(F.q);
  refreshDep();{const n=nFiltros(),fb=$('flt-btn');$('flt-n').textContent=n;$('flt-n').hidden=!n;fb.classList.toggle('on',!!n);   // botão "Filtros" com quantos estão ligados
   const nm=F.chip==='all'?'':(FLT_SHORT[F.chip]||(CHIPS.find(c=>c[0]===F.chip)||[])[1]||'');fb.title='Filtros'+(nm?' · '+nm:'');fb.setAttribute('aria-label',fb.title)}
  /* v71: com o filtro "Em trânsito" ligado aparece a ordem "Mais tempo em trânsito" (dias desde que entrou em trânsito; sem data vai para o fim) */
- {const trOn=(F.chip==='trans'||F.todo==='tratr')&&transitLoaded,sel=$('sort'),o=sel.querySelector('option[value="trd"]');
+ {const trOn=F.chip==='trans'&&transitLoaded,sel=$('sort'),o=sel.querySelector('option[value="trd"]');
   if(trOn&&!o)sel.options[0].insertAdjacentHTML('afterend','<option value="trd">Mais tempo em trânsito</option>');else if(!trOn&&o)o.remove();
   if(!trOn&&F.sort==='trd')F.sort='prio'}
  $('sort').value=F.sort;
  $('catx').innerHTML=(F.cat?`<button class="catx" data-x="cat" type="button">✕ ${esc(short(F.cat))}</button>`:'')+(F.cob?`<button class="catx" data-x="cob" type="button">✕ ${cobTxt(F.cob)}</button>`:'')+(F.giro?`<button class="catx" data-x="giro" type="button">✕ Giro ${esc(F.giro)}</button>`:'')+(F.capx?`<button class="catx" data-x="capx" type="button">✕ Cadastro &lt; 1 caixa</button>`:'')+(F.cadx?`<button class="catx" data-x="cadx" type="button">✕ Não entraram no cadastro</button>`:'')+(F.todo&&TODO[F.todo]&&!F.forn?`<button class="catx" data-x="todo" type="button">✕ ${TODO[F.todo].t}</button>`:'')+(F.forn?`<button class="catx" data-x="forn" type="button">✕ ${esc((()=>{const r=allRecords.find(x=>fornKey(x)===F.forn);return r?fornNome(r):'Fornecedor '+F.forn})())} · cobertura baixa</button>`:'');
  const fAct=nFiltros()>0;   // v83: contava a Sistemática padrão como filtro   // algum filtro ligado?
- const semCD=r=>catOk(r)&&(F.chip==='dep'||entOk(r))&&cobPass(r,F.cob)&&(!F.d111||is111(r))&&(!F.capx||capMenor(r))&&giroOk(r)&&(!F.cadx||cadNao.has(r.produto))&&todoOk(r)&&(!F.forn||fornKey(r)===F.forn);   // todos os filtros, menos o chip e o F/CD
+ const semCD=r=>catOk(r)&&(F.chip==='dep'||entOk(r))&&cobPass(r,F.cob)&&(!F.d111||is111(r))&&(!F.capx||capMenor(r))&&giroOk(r)&&(!F.cadx||cadNao.has(r.produto))&&(!F.forn||fornKey(r)===F.forn);   // todos os filtros, menos o chip e o F/CD
  const FM=!!F.fg,fo=FM?fornIdx().get(F.fg):null;   // fornIdx() também garante r._fk em todos
 if(FM&&!fo){F.fg='';$('q').value=F.q}   // fornecedor sumiu (relatório novo): volta à busca normal
  const base=F.fg?(r=>r._fk===F.fg):T.length?(()=>true):r=>semCD(r)&&passesChip(r);   // BUSCANDO: os filtros (chip, categoria, sistemática, F/CD) não escondem nada · v69 FORNECEDOR: tudo dele, a busca procura dentro
@@ -330,7 +294,6 @@ function relaxFiltersFor(r){
   if(!entOk(r)){F.ent='';off.push('sistemática')}
   if(!passesChip(r,F.chip,true)){off.push(FLT_SHORT[F.chip]||(CHIPS.find(c=>c[0]===F.chip)||[])[1]||'filtro');F.chip='all'}
   if(hideCD(r)&&F.chip!=='cd'&&F.chip!=='dep'){const t=cdRisk(r)?'F/CD':'F/CD em trânsito';F.src='';if(hideCD(r)){if(cdRisk(r))noCD=false;else noCDTr=false;salvaCD()}off.push(t)}
-  if(F.todo&&!todoOk(r)){F.todo='';todoP=null;off.push('atalho do Resumo')}   // v83: tirava só os filtros comuns — o item sumia ao limpar a busca
   if(F.forn&&fornKey(r)!==F.forn){F.forn='';off.push('fornecedor')}
   if(F.cadx&&!cadNao.has(r.produto)){F.cadx=false;off.push('cadastro')}
   if(!off.length)return;
@@ -354,7 +317,7 @@ function cardBody(r,acts,extra,noPed,nova){
   const trd=trDias(r)>=0?`<u class="trdl${trDias(r)>=TR_ATRASO?' atr':''}" title="Em trânsito desde ${isoBr(trDesde(r))}">${trDias(r)}d</u>`:'';   // há quantos dias está a caminho
   const neg=r._e<0&&r._k!=='rcd'?` <span class="neg" title="Estoque negativo${r._t>0?' · já em trânsito':isCD(r)?' · Ruptura CD':' · falta pedir ao fornecedor'}">▼ ${r._t>0?'negativo':isCD(r)?'falta no CD':'falta pedir'}</span>`
     :r._vir?` <span class="neg cdw" title="Pela cobertura estaria Saudável (MDV baixo), mas tem menos de 40% do cadastro e nada a caminho — pode ser estoque virtual">⚠ conferir estoque</span>`:'';   // estoque 0 ou positivo também (nov/2026)
-  const sel=(r._sist?`<span class="ent e${esc(r._sist)}">${esc(ENT[r._sist]||'Sist. '+r._sist)}</span>`:'')+(!noPed&&inPed(r.produto)?' '+PEDBADGE:'')+pedTag(r.produto)+axBadges(r)+neg;
+  const sel=(r._sist?`<span class="ent e${esc(r._sist)}">${esc(ENT[r._sist]||'Sist. '+r._sist)}</span>`:'')+(!noPed&&inPed(r.produto)?' '+PEDBADGE:'')+pedTag(r.produto)+neg;
   const cob=r._k==='sg'?(semVendaDias(r)===Infinity?'—':f0(semVendaDias(r))+'<i>d s/ venda</i>'):r._ct===null?'—':dias(r._ct)+'<i>d</i>'+(relDif?`<i class="sep">|</i><i class="rr" title="Rel. = cobertura que o relatório de Cobertura traz (só o estoque)${r._c999?' — veio 999 = sem cálculo':''}">Rel.</i>${rel?dias(r._c):'—'}`:'');
   return `<div class="hd"><div class="nm">${esc(r.descricao)}</div><div class="acts">${acts}${INFOBTN}</div></div>
  <div class="sb"><span class="sbt"><span class="cod">${esc(r.produto)}</span> · ${r._np?'<span title="Fora do planograma">s/ plano</span>':(nova===undefined?dimTxt(r):nova?(()=>{const i=novaInfo(r,NOVA)||{};return `<b class="nv" title="Medida nova (era ${dimTxt(r).replace(/<[^>]+>/g,'')}): ${NOVA} dias × MDV ${f1(r._m)} ÷ emb ${f0(num(r.emb)||1)} = ${i.quer}${i.cap?` · cortado no máximo do sistema (${LIMITE} dias ≈ ${f0(i.q)} un)`:''}">➜ 1×${nova}×${porCx(r)}${i.cap?' <small class="nvx">máx.</small>':''}</b>`})():`<b class="nv nv0" title="Sem MDV: não dá para calcular (fica fora do TXT)">${dimTxt(r).replace(/<[^>]+>/g,'')} · sem MDV</b>`)+(nova?'':' · '+embTxt(r))}</span>${sel?`<span class="sbb"> ${sel}</span>`:''}</div>
@@ -420,7 +383,7 @@ function relLinha(r){
   const cob=r._k==='sg'?(semVendaDias(r)===Infinity?'—':f0(semVendaDias(r))+' d s/ venda'):r._ct===null?'—':dias(r._ct)+(rel||r._c999?' | R: '+(rel?dias(r._c):'—'):' d');
   const nova=F.d111&&NOVA>0&&is111(r)?novaDim(r):undefined;
   const dim=r._np?'Fora do planograma':nova===undefined?semTag(dimTxt(r)):nova?`➜ 1×${nova}×${porCx(r)} (nova${(novaInfo(r,NOVA)||{}).cap?', máx. do sistema':''})`:'1×1 · sem MDV';
-  const selos=[r._sist?(ENT[r._sist]||'Sist. '+r._sist):'',inPed(r.produto)?'🛒 no pedido':'',semTag(axBadges(r)),
+  const selos=[r._sist?(ENT[r._sist]||'Sist. '+r._sist):'',inPed(r.produto)?'🛒 no pedido':'',
     r._e<0?'▼ negativo · '+(r._t>0?'em trânsito':isCD(r)?'falta no CD':'falta pedir'):cdRisk(r)?'⚠ falta no CD':''].filter(Boolean).join(' · ');
   return {k:REL_K.includes(r._k)?r._k:'nd',nome:r.descricao||'',sb:[r.produto,dim,embTxt(r),selos].filter(Boolean).join(' · '),
     est:unCx(r._e),tr:transitLoaded?unCx(r._t):'—',mdv:r._m?f1(r._m):'—',sit:`${GLY[r._k]||''} ${r._k?sitLbl(r):''}`.trim(),cob}}
@@ -520,7 +483,7 @@ let noCDTr=false;try{noCDTr=localStorage.getItem('planograma_nocdtr')==='1'}catc
 const cdTr=r=>r._t>0;   // v64: esconde TODO item com trânsito a caminho, de qualquer sistemática e qualquer estoque (pedido do Lohan)
 /* v83: lista aberta por um atalho do Resumo (F.src) usa o MESMO critério da contagem — sem mexer no que o usuário deixou salvo.
    'kpi' = conta tudo · 'todo'/'cat' = sem Ruptura CD (e sem o "também em trânsito") · atalhos que contam a Ruptura CD não escondem nada */
-const cdOn=()=>F.src==='kpi'||((F.src==='todo')&&(F.todo==='trsaiu'||F.todo==='neg'||F.todo==='enc'))?false:F.src?true:noCD;
+const cdOn=()=>F.src==='kpi'?false:F.src?true:noCD;
 const cdTrOn=()=>F.src?false:noCDTr;
 const hideCD=(r,on=cdOn(),tr=cdTrOn())=>on&&(cdRisk(r)||(tr&&cdTr(r)));
 const salvaCD=()=>{try{localStorage.setItem('planograma_nocd',noCD?'1':'0');localStorage.setItem('planograma_nocdtr',noCDTr?'1':'0')}catch{}};
@@ -554,7 +517,7 @@ function passesChip(r,ch=F.chip,ignNoCD){
     (ch==='alert'&&(r._k==='rup'||r._k==='crit'))||
     (ch==='trans'&&r._t>0)||(ch==='pend'&&!r._d)||
     (ch==='done'&&r._d)||
-    (ch==='cd'&&(cdRisk(r)||(F.todo==='enc'&&encCD(r))))||(ch==='dep'&&DEP.has(r.produto)));}
+    (ch==='cd'&&cdRisk(r))||(ch==='dep'&&DEP.has(r.produto)));}
 function buildCatTree(){const counts={};
   allRecords.forEach(r=>{if(!(dChip(r)&&dEnt(r)&&cobPass(r,D.cob)))return;const segs=(r.categoria||'').split('->');
     for(let i=1;i<=segs.length;i++){const k=segs.slice(0,i).join('->');counts[k]=(counts[k]||0)+1}});
@@ -590,7 +553,7 @@ function closeCat(){if(catSheet.opened)catSheet.close()}
 const setCat=v=>{D.cat=v;closeCat()};                                      // escolheu → volta para Filtros com a categoria marcada
 
 /* ═══ FILTROS (uma folha só): Situação · Sistemática · Categoria · F/CD → toca em "Ver N itens" ═══ */
-const nFiltros=()=>(F.chip!=='all')+(F.d111?1:0)+(F.capx?1:0)+(F.giro?1:0)+(F.cadx?1:0)+(F.todo?1:0)+(F.forn?1:0)+(!!F.cat)+((F.ent||'')!==ENT0)+(cdOn()?1:0)+(F.cob?1:0);
+const nFiltros=()=>(F.chip!=='all')+(F.d111?1:0)+(F.capx?1:0)+(F.giro?1:0)+(F.cadx?1:0)+(F.forn?1:0)+(!!F.cat)+((F.ent||'')!==ENT0)+(cdOn()?1:0)+(F.cob?1:0);
 /* COBERTURA TOTAL maior/menor que N dias — usa o mesmo número arredondado do cartão; "Sem giro" e item sem MDV/cobertura ficam de fora */
 const cobDia=r=>r._ct!==null&&r._k!=='sg'?Math.max(r._ct,0):null;
 const cobOn=c=>!!(c&&(c.op==='lt'||c.op==='gt')&&Number.isFinite(c.d)&&c.d>=0);
@@ -605,12 +568,12 @@ const COBOPS=[['','Qualquer'],['lt','Menor que'],['gt','Maior que']];
 /* só os números (contagens e "Ver N itens") — usado enquanto digita os dias, sem redesenhar a folha */
 function fltCounts(){
   const bs=[...document.querySelectorAll('#flt-list .fs-s')],ch=bs.map(b=>b.dataset.c),n=ch.map(()=>0);let sel=0;
-  const ext=r=>D.limpou||(todoOk(r)&&(!F.forn||fornKey(r)===F.forn)&&(!F.cadx||cadNao.has(r.produto)));   // filtros que vêm do Resumo (todo/fornecedor/conferência)
+  const ext=r=>D.limpou||((!F.forn||fornKey(r)===F.forn)&&(!F.cadx||cadNao.has(r.produto)));   // filtros que vêm do Resumo (todo/fornecedor/conferência)
   for(const r of allRecords){if(!(dCat(r)&&dEnt(r)&&cobPass(r,D.cob)&&(!D.d111||is111(r))&&(!D.capx||capMenor(r))&&giroOk(r,D.giro)&&ext(r)))continue;   // ⚡ 1 passada: conta todas as situações juntas (mesmo dChip de antes)
     for(let i=0;i<ch.length;i++)if(dChip(r,ch[i]))n[i]++;if(dChip(r))sel++}
   bs.forEach((b,i)=>{b.querySelector('small').textContent=f0(n[i])});
   $('flt-apply').textContent=`Ver ${f0(sel)} itens`;
-  $('flt-clear').style.visibility=(D.chip!=='all'||D.cat||(D.ent||'')!==ENT0||D.noCD||D.d111||D.capx||D.giro||cobOn(D.cob)||(!D.limpou&&(F.todo||F.forn||F.cadx)))?'':'hidden'}
+  $('flt-clear').style.visibility=(D.chip!=='all'||D.cat||(D.ent||'')!==ENT0||D.noCD||D.d111||D.capx||D.giro||cobOn(D.cob)||(!D.limpou&&(F.forn||F.cadx)))?'':'hidden'}
 function renderFlt(){refreshDep();
   const sit=CHIPS.slice().sort((a,b)=>FORD.indexOf(a[0])-FORD.indexOf(b[0])).filter(c=>c[0]!=='trans'||transitLoaded).map(c=>{   // v65: mesma ordem do Resumo
     const g=c[0]==='cd'?GLY.rcd:GLY[c[0]]||(c[2]?ic(c[2],13):'');   // v73: Ruptura CD com ⊘ como no Resumo (⚠ parecia o ▲ de Crítico)
@@ -635,7 +598,7 @@ function closeFlt(){if(fltSheet.opened)fltSheet.close()}
 $('flt-btn').onclick=()=>openFlt();
 $('flt-sheet-x').onclick=closeFlt;$('flt-cancel').onclick=closeFlt;
 $('flt-clear').onclick=()=>{D={chip:'all',cat:'',ent:ENT0,giro:'',noCD:false,noCDTr:false,d111:false,capx:false,nova:D.nova,cob:null,limpou:true};renderFlt()};
-$('flt-apply').onclick=()=>{F.src='';if(D.limpou){F.todo='';F.forn='';F.cadx=false;todoP=null}   // Limpar também tira os filtros que vieram do Resumo
+$('flt-apply').onclick=()=>{F.src='';if(D.limpou){F.forn='';F.cadx=false}   // Limpar também tira os filtros que vieram do Resumo
   F.chip=D.chip;F.cat=D.cat;F.ent=D.ent;F.giro=D.giro||'';F.cob=cobOn(D.cob)?{op:D.cob.op,d:D.cob.d}:null;noCD=D.noCD;noCDTr=!!D.noCDTr;salvaCD();if(D.lim>0){LIMITE=D.lim;try{localStorage.setItem('planograma_limcob',LIMITE)}catch{}}F.d111=!!D.d111;F.capx=!!D.capx;NOVA=D.nova>0?D.nova:null;try{localStorage.setItem('planograma_cobnova',NOVA||'')}catch{};closeFlt();renderList(true)};
 $('flt-list').onclick=e=>{
   const nq=e.target.closest('[data-nq]');if(nq){D.nova=+nq.dataset.nq;return renderFlt()}

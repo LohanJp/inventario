@@ -55,3 +55,9 @@ Os ícones `icon-*.png` deste pacote são provisórios — pode trocar pelos do 
 Em **Dados › Aplicativo** aparece uma linha com o tempo da última abertura e o botão **⏱ Copiar diagnóstico da abertura**,
 que copia a linha do tempo, as etapas, o tamanho dos registros do banco, os travamentos (com o script culpado, no Chrome 123+),
 os toques que demoraram e as causas prováveis. Guarda as últimas 5 aberturas no aparelho (`localStorage` › `planograma_diag`).
+
+## v90 — abertura enxuta (dez/2026)
+
+- Saíram o **"Para fazer hoje"** do Resumo e os **selos ⭐ 🧾 📋** de anexos nos cartões e na ficha (ideia a retrabalhar). A busca por nome das Lâminas/Ofertas em todos os itens travava a abertura ~5 s.
+- Ordem da abertura: cálculo → **Produtos/Pedido prontos** → preços → **Resumo por último** (`homeEspera` em telas.js; classe `resw` no `<html>` mantém os esqueletos dele).
+- Panfleto, Lâmina e Oferta só fazem a busca quando a aba **Anexos** é aberta (a sincronização da nuvem marca `encDirty` em vez de desenhar escondido).

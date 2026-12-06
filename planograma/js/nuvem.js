@@ -530,7 +530,7 @@ let bootCur=null,bootEst=null;   // o que a abertura leu do aparelho (a conferê
 async function depoisDeAbrir(c,semNuvem){
   abrTxt('Abrindo preços…',.8);await ceder();dgM('preços: começou');
   try{await prcRestaura()}catch{}
-  dgM('preços: restaurados');if(typeof dgFecha==='function')setTimeout(dgFecha,8000);   // ⏱ v89: fecha o relatório 8 s depois (pega os travamentos logo após abrir)
+  dgM('preços: restaurados');await ceder();homeEspera=false;document.documentElement.classList.remove('resw');if(curTab==='home'){renderHome();dgM('Resumo desenhado (último)')}if(typeof dgFecha==='function')setTimeout(dgFecha,8000);   // ⏱ v89: fecha o relatório 8 s depois (pega os travamentos logo após abrir)
   abrTxt(null,1);setTimeout(()=>{$('abr-bar').classList.add('fim');renderFresh()},350);
   if(c&&!semNuvem)setTimeout(()=>idle(()=>{startSSE(c);loadFromCloud(c,true).catch(()=>{}).then(()=>{dgM('nuvem conferida em segundo plano');if(typeof dgFecha==='function')dgFecha();agendaEnvio(2500)})}),1200);   // v85: depois da conferência, sobe o que ficou pendente   // só baixa relatório se a nuvem tiver um NOVO; pedido/concluídos vêm sempre
   else if(c)setTimeout(()=>startSSE(c),1200);
@@ -556,13 +556,14 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v89';
+const APP_VER='v90';
 const verNum=v=>parseInt(String(v||'').replace(/\D/g,''),10)||0;   // 'v9' < 'v45' < 'v100' (comparação numérica, não alfabética)
 function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  v90:['⚡ Abertura mais rápida: Produtos primeiro, Resumo por último; Panfleto, Lâmina e Oferta só quando abrir a aba Anexos','🧹 Saíram o “Para fazer hoje” e os selos de anexos nos cartões'],
   v89:['⏱ Cronômetro da abertura em Dados › Aplicativo: mostra quanto o app levou para abrir e copia um diagnóstico com as causas'],
   v88:['🚚 Trânsito em lotes: entrega parcial do CD continua contando os dias do que falta; pedido novo vira um lote separado; “⚠ confira” quando teve entrada e o trânsito não baixou, com ajuste à mão na ficha'],
   v87:['↩ Dias em trânsito voltam a contar desde o primeiro dia (a v86 zerava na entrada e escondia entrega parcial do CD)'],

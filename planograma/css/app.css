@@ -636,7 +636,8 @@ html:not(.dark) .ent.trg.atr{color:color-mix(in srgb,var(--am) 70%,#000)}
 .kv-lnk{background:none;border:0;padding:6px 0;margin:-6px 0;color:var(--f7-theme-color);font:inherit;font-weight:600;text-align:right;cursor:pointer}
 
 /* ═══ v72 (nov/2026): abertura progressiva — casca e esqueletos no HTML, sem tela que bloqueia ═══ */
-html:not(.abr) .skw{display:none!important}
+html:not(.abr):not(.resw) .skw,html.resw:not(.abr) #s-prod .skw,html.resw:not(.abr) #s-ped .skw,html.resw:not(.abr) #s-enc .skw{display:none!important}   /* v90: .resw = o Resumo ainda espera (é o último a ser desenhado): os esqueletos dele continuam */
+html.resw #h-top,html.resw #kpis,html.resw #cats{display:none!important}
 html.abr #todo,html.abr #h-top,html.abr #kpis,html.abr #cats,html.abr #list,html.abr #list-empty,html.abr #plist,html.abr #pban,html.abr #dtban,html.abr #cadban,html.abr #exp-txt{display:none!important}
 html.abr #pbadge{visibility:hidden}
 #abr-bar{position:absolute;left:0;right:0;bottom:0;height:3px;overflow:hidden;pointer-events:none;z-index:2}

@@ -88,6 +88,8 @@ function encMatch(){
 }
 
 let encSort='arq',encDirty=false;
+/* v90: o Panfleto só é desenhado com a aba aberta — fora dela fica marcado para desenhar quando abrir (antes a sincronização da nuvem desenhava escondido) */
+const encRender=()=>{if(curTab==='enc'&&axCur==='enc')renderEnc();else encDirty=true};
 function renderEnc(){encDirty=false;
   const has=encItems.length>0;
   $('enc-sortbar').style.display=has?'flex':'none';$('enc-export').style.display=has?'':'none';$('enc-del').style.display=has?'':'none';$('enc-q').style.display=has?'':'none';
@@ -345,7 +347,7 @@ async function pushEnc(){
     /* v83: carregado sem internet e, nesse meio-tempo, outro aparelho mandou um Panfleto MAIS NOVO → pergunta antes de substituir */
     const le=await cf(cu(c,'live/enc')).then(r=>r.json()).catch(()=>null);
     if(le&&le.at&&le.at!==encCloudAt&&encLoadTs&&le.at>encLoadTs&&!le.del&&!confirm(`A nuvem tem um Panfleto mais novo (${le.name||'outro aparelho'}). Substituir pelo deste aparelho (${encSrc.name})?`)){
-      encPending=false;encBusy=false;encCloudAt=0;await syncEnc(c,le);renderEnc();return}
+      encPending=false;encBusy=false;encCloudAt=0;await syncEnc(c,le);encRender();return}
     const data={name:encSrc.name,kind:encSrc.kind,items:encItems,hdr:encSrc.hdr??-1,savedAt:encSavedAt,per:encPer};
     if(encSrc.kind==='xlsx')data.b64=ab2b64(encSrc.buf);else data.text=encSrc.text||'';
     let r=await cf(cu(c,'enc/data'),{method:'PUT',headers:H,body:JSON.stringify(data)});if(!r.ok)throw 0;
@@ -359,7 +361,7 @@ async function pushEnc(){
 async function syncEnc(c,le){
   if(encPending){pushEnc();return}
   if(!le||!le.at||le.at===encCloudAt)return;
-  if(le.del){encLimpaLocal();encCloudAt=le.at;encSaveLocal();renderEnc();return}   // v83: Panfleto limpo em outro aparelho
+  if(le.del){encLimpaLocal();encCloudAt=le.at;encSaveLocal();encRender();return}   // v83: Panfleto limpo em outro aparelho
   const d=await cf(cu(c,'enc/data')).then(r=>r.json()).catch(()=>null);
   if(!d||!Array.isArray(d.items)||!d.items.length)return;
   encItems=d.items;encPer=d.per||null;encSavedAt=d.savedAt||new Date().toLocaleString('pt-BR');
@@ -371,7 +373,7 @@ async function syncEnc(c,le){
 /* v83: 🗑 Limpar o Panfleto (como a Lâmina e a Oferta) — some dos outros aparelhos também */
 function encLimpaLocal(){encItems=[];encPer=null;encSrc=null;encSavedAt='';encPending=false;encLoadTs=0;axQ.enc='';const q=$('enc-q');if(q)q.value='';$('enc-title').textContent='';$('enc-title').style.display='none'}
 $('enc-del').onclick=async()=>{if(!encItems.length||!confirm('Limpar o Panfleto deste aparelho e da nuvem?'))return;
-  encLimpaLocal();if(idb)idbSave({id:'encarte',items:[],cloudAt:encCloudAt}).catch(()=>{});renderEnc();renderHome&&renderHome();
+  encLimpaLocal();if(idb)idbSave({id:'encarte',items:[],cloudAt:encCloudAt}).catch(()=>{});encRender();renderHome&&renderHome();
   const c=code();if(!c)return toast('Panfleto limpo');
   try{const at=Date.now(),H={'Content-Type':'application/json'};await cf(cuG(c,'enc/data'),{method:'PUT',headers:H,body:'null'});
     await cf(cu(c,'live/enc'),{method:'PUT',headers:H,body:JSON.stringify({at,del:true})});encCloudAt=at;lastLocal=Date.now();toast('Panfleto limpo neste aparelho e na nuvem')}

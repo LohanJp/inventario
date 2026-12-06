@@ -265,40 +265,7 @@ $('ax-menu').onclick=e=>{const b=e.target.closest('.axi');if(b)axShow(b.dataset.
 document.addEventListener('click',e=>{if(!e.target.closest('.axw'))$('ax-menu').style.display='none'});
 axShow(axCur);
 
-/* ═══ SELOS DOS ANEXOS no cartão (igual aos selos CD e 🛒): ⭐ Oferta do dia · 🧾 Panfleto · 📋 Encarte
-   Cor pelo dia: verde = dia que já passou · amarelo = hoje · laranja = próximos dias (o Encarte não tem dia: azul).
-   Item em vários dias: o selo mostra hoje → senão o próximo dia → senão o último que passou (todos os dias ficam no title). */
-let axIdx=null,axKey=[];
-const axSigNow=()=>[allRecords,encItems,encPer,ofISO(new Date()),...ofDays.map(o=>o&&o.items&&o.items.length?o.items:null),...ofDays.map(o=>o&&o.date||''),...pfDays.map(o=>o&&o.text||''),...pfDays.map(o=>o&&o.date||'')];
-const axCache={pf:{},of:{}};
-function axPfCodes(w){const o=pfDays[w];if(!o||!o.text||!o.text.trim())return[];const c=axCache.pf[w];if(c&&c.t===o.text&&c.r===allRecords)return c.codes;
-  const s=new Set();pfParse(o.text).forEach(it=>it.parts.forEach(pt=>pfMatch(pt,it.parts.length>1?2:3).forEach(r=>s.add(r.produto))));
-  return(axCache.pf[w]={t:o.text,r:allRecords,codes:[...s]}).codes}
-function axOfCodes(w){const o=ofDays[w];if(!o||!o.items||!o.items.length)return[];const c=axCache.of[w];if(c&&c.t===o.items&&c.r===allRecords)return c.codes;
-  const bE={},bH={};allRecords.forEach(r=>{const e=zeros(r.automacao),h=zeros(r.produto);if(e)bE[e]=r;if(h)bH[h]=r});
-  const s=new Set();o.items.forEach(it=>{const cc=zeros(it.code),e=zeros(it.ean),r=(cc&&bH[cc])||(e&&bE[e]);   // mesma regra da tela: código/EAN, senão pelo nome
-    if(r)s.add(r.produto);else if(ofSoNome(it)){const q=ofClean(it.desc);if(q&&!/^C[oó]digo \d+$/i.test(q))pfMatch(q,2).forEach(x=>s.add(x.produto))}});
-  return(axCache.of[w]={t:o.items,r:allRecords,codes:[...s]}).codes}
-function axBuild(){const k=axSigNow();if(axIdx&&k.length===axKey.length&&k.every((v,i)=>v===axKey[i]))return axIdx;
-  axKey=k;const m=new Map(),add=(p,t,d)=>{let e=m.get(p);if(!e)m.set(p,e={of:[],pf:[],pfp:[],enc:false});if(t==='enc')e.enc=true;else if(t==='pfp'){if(!e.pfp.some(x=>x.ini===d.ini&&x.fim===d.fim))e.pfp.push(d)}else if(!e[t].includes(d))e[t].push(d)};
-  for(let w=0;w<7;w++){
-    const o=ofDays[w];if(o&&o.items&&o.items.length)axOfCodes(w).forEach(p=>add(p,'of',o.date||ofDateFor(w)));
-    const q=pfDays[w];if(q&&q.text&&q.text.trim()){const per=q.per||pfPer(q.text);axPfCodes(w).forEach(p=>per?add(p,'pfp',per):add(p,'pf',q.date||ofDateFor(w)))}}   // Lâmina com período → selo com o período
-  if(encItems.length)encMatch().forEach(({r})=>{if(r)add(r.produto,'enc')});
-  return axIdx=m}
-const axWhen=d=>{const h=ofISO(new Date());return d<h?'p':d===h?'t':'f'};
-const axDay=d=>{const[y,mo,da]=d.split('-').map(Number);return OF_DN[new Date(y,mo-1,da,12).getDay()]};
-const axPick=ds=>{const h=ofISO(new Date()),s=ds.slice().sort();return s.includes(h)?h:s.find(d=>d>h)||s[s.length-1]};
-const AXQ={p:'já passou',t:'hoje',f:'próximos dias'};
-function axBadges(r){if(!allRecords.length)return'';const e=axBuild().get(r.produto);if(!e)return'';let s='';
-  for(const[t,ic,nm]of[['of','⭐','Oferta do dia'],['pf','🧾','Lâmina']]){const ds=e[t];if(!ds.length)continue;const d=axPick(ds),w=axWhen(d);
-    s+=` <span class="ent ax-${w}" title="${nm} (${AXQ[w]}): ${ds.slice().sort().map(x=>axDay(x)+' '+ofShort(x)).join(', ')}"><i class="axe">${ic}</i> ${axDay(d)}</span>`}   // ícone riscado quando o dia já passou (CSS .ax-p .axe)
-  if(e.pfp&&e.pfp.length){const h=ofISO(new Date()),ps=e.pfp.slice().sort((a,b)=>a.ini<b.ini?-1:1),p=ps.find(x=>h>=x.ini&&h<=x.fim)||ps.find(x=>x.ini>h)||ps[ps.length-1],w=h>p.fim?'p':h>=p.ini?'t':'f';   // vale hoje → próxima → a última que passou
-    s+=` <span class="ent ax-${w}" title="Lâmina (${w==='p'?'já passou':w==='t'?'vale hoje':'próximos dias'}): ${ps.map(encPerTxt).join(', ')}"><i class="axe">🧾</i> ${p.ini===p.fim?axDay(p.ini)+' '+ofShort(p.ini):ofShort(p.ini)+'–'+ofShort(p.fim)}</span>`}
-  if(e.enc){if(encPer&&encPer.ini){const h=ofISO(new Date()),w=h>encPer.fim?'p':h>=encPer.ini?'t':'f';   // Panfleto com dia no título: mesmas cores (passou · vale hoje · próximos dias)
-      s+=` <span class="ent ax-${w}" title="Panfleto (${w==='p'?'já passou':w==='t'?'vale hoje':'próximos dias'}): ${encPerTxt(encPer)}"><i class="axe">📋</i> ${encPer.ini===encPer.fim?axDay(encPer.ini)+' '+ofShort(encPer.ini):ofShort(encPer.ini)+'–'+ofShort(encPer.fim)}</span>`}
-    else s+=' <span class="ent ax-e" title="Está no Panfleto (a planilha não tem data no título)"><i class="axe">📋</i> Panfleto</span>'}
-  return s}
+/* v90 (Lohan): os selos ⭐ 🧾 📋 nos cartões saíram (a ideia vai ser retrabalhada). Panfleto, Lâmina e Oferta só fazem a busca quando a aba Anexos é aberta. */
 
 /* ═══ BUSCA NAS TELAS DOS ANEXOS: filtra a lista mostrada pelo nome da planilha/panfleto ou pelo produto (nome, EAN, código) ═══ */
 const axQ={enc:'',pf:'',of:''};
