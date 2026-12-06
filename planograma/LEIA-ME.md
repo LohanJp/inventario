@@ -48,3 +48,10 @@ O teste do app agora também confere a lista virtual, os gestos, a ficha, o tema
 `npx esbuild build-framework7/f7-entry.js --bundle --minify --format=iife --outfile=lib/framework7/framework7.min.js`
 e `npx lessc build-framework7/f7.less lib/framework7/framework7.css` (minifique com esbuild).
 Os ícones `icon-*.png` deste pacote são provisórios — pode trocar pelos do app atual.
+
+## ⏱ Cronômetro da abertura (v89)
+
+`js/diag.js` + marcas `dgM(...)` em estado/base/telas/arquivos/nuvem. Só **mede** — não muda cálculos, nuvem nem dados.
+Em **Dados › Aplicativo** aparece uma linha com o tempo da última abertura e o botão **⏱ Copiar diagnóstico da abertura**,
+que copia a linha do tempo, as etapas, o tamanho dos registros do banco, os travamentos (com o script culpado, no Chrome 123+),
+os toques que demoraram e as causas prováveis. Guarda as últimas 5 aberturas no aparelho (`localStorage` › `planograma_diag`).

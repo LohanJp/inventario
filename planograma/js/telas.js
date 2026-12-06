@@ -6,14 +6,14 @@
 
 /* ═══ FRAMEWORK7 ═══ tema "auto": visual de iPhone no iOS e Material no Android */
 let NOVA=null;try{const v=parseInt(localStorage.getItem('planograma_cobnova'),10);if(v>0)NOVA=v}catch{}   // dias da nova cobertura: fora do F, que é recriado ao carregar/abrir
-const app=new Framework7({el:'#app',theme:'auto',name:'Planograma',clicks:{externalLinks:'.external, a[download]'},   // ⚠ sem isso o F7 cancela os links de download (.txt, .csv, .json, .xlsx)
+dgM('Framework7 criando o app');const app=new Framework7({el:'#app',theme:'auto',name:'Planograma',clicks:{externalLinks:'.external, a[download]'},   // ⚠ sem isso o F7 cancela os links de download (.txt, .csv, .json, .xlsx)
  
   colors:{primary:'#0b63ce'},
   touch:{tapHold:false,touchClicksDistanceThreshold:8},
   swipeout:{actionsNoFold:false,removeElements:false},
   sheet:{backdrop:true,closeByBackdropClick:true,swipeToClose:true},init:false});
 app.colors={primary:'#0b63ce',red:'#ff3b30'};   // ⚡ o F7 calcula um esquema Material (HCT) por cor: só as 2 usadas (antes 16 → ~0,7 s no boot com CPU 4×)
-app.init();
+app.init();dgM('Framework7 iniciado');
 
 /* ═══ TEMA ═══ substitui o applyTheme do base.js (mesma assinatura): Automático · Claro · Escuro */
 const mqDark=matchMedia('(prefers-color-scheme: dark)');let themePref='auto';

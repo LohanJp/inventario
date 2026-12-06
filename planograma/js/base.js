@@ -37,7 +37,7 @@ const ceder=()=>globalThis.scheduler&&scheduler.yield?scheduler.yield():new Prom
 function abrTxt(t,p){const f=$('fresh-t');if(t){f.textContent=t;f.classList.add('abr')}if(p!=null){const b=$('abr-bar');b.classList.remove('fim');b.firstElementChild.style.width=Math.round(p*100)+'%'}}
 function abrFim(){if(!abrindo)return;abrindo=false;document.documentElement.classList.remove('abr');
   document.querySelectorAll('[aria-busy="true"]').forEach(e=>e.setAttribute('aria-busy','false'));
-  $('fresh-t').classList.remove('abr');renderFresh();renderAtual()}
+  $('fresh-t').classList.remove('abr');renderFresh();renderAtual();dgM('TELAS PRONTAS (faixa "abrindo" saiu)')}
 function renderAtual(){const id=curTab;if(id==='home')renderHome();else if(id==='prod')renderList(false);else if(id==='ped')renderPed();else if(id==='data'&&typeof renderData==='function')renderData();updBadge()}   // v67: true do carregamento da página até o boot terminar
 function busy(on,m,now){
   const L=$('load');

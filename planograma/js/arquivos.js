@@ -10,7 +10,7 @@ async function loadRecords(records,meta,name,transit,persist,savedAt,modo){
  if(transit){transitMap=transit;transitLoaded=true}
  savedInfo={name,savedAt:savedAt||new Date().toLocaleString('pt-BR')};
  if(persist&&idb)await idbSave({id:'current',name,records,meta,savedAt:savedInfo.savedAt,filial:meta.filial,date:meta.date,transit:transitLoaded?transitMap:undefined}).catch(()=>{});
- if(modo==='abre'){await deriveFatiado();return abrFim()}
+ if(modo==='abre'){dgM('cálculo das situações começou');await deriveFatiado();dgM('cálculo das situações terminou');return abrFim()}
  if(modo==='fica'){derive();return renderAtual()}
  derive();F={chip:'all',cat:'',q:'',sort:'prio',ent:ENT0};$('q').value='';go('home')}
 /* Os relatórios do sistema são UTF-8 (cada acento ocupa 1 coluna). Ler como latin1 transformava Ç, Ã, º… em 2 caracteres e

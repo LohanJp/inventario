@@ -472,15 +472,17 @@ function carimba(qual,rec,dados){carimbos[qual]={...dados,ch:carChave(rec)};if(i
 function carAplica(qual,rec){const c=carimbos[qual];if(rec&&c&&c.ch===carChave(rec))for(const k in c)if(k!=='ch')rec[k]=c[k]}
 const abrTxtF=t=>{const f=$('fresh-t');if(f)f.textContent=t};
 async function boot(){
-  abrTxt('Abrindo estoque e planograma…',.15);
+  abrTxt('Abrindo estoque e planograma…',.15);dgM('abertura (boot) começou');
   /* v72: as leituras já foram pedidas em estado.js (bootPre), antes do Framework7 iniciar */
   const pre=await bootPre,get=id=>pre.has(id)?pre.get(id):idbGet(id);
+  get('estoque').then(()=>dgM('registro estoque (Cobertura) chegou do banco'));get('current').then(()=>dgM('registro current (Planograma) chegou do banco'));
   try{                                           // restaura o relatório de estoque ANTES de montar a tela (vale p/ nuvem e p/ local)
     try{carimbos=(await get('carimbo'))||{};delete carimbos.id}catch{carimbos={}}
     const e=await get('estoque');
     if(e&&e.map){bootEst=e;carAplica('est',e);estoqueMap=e.map;estoqueLoaded=true;estoqueMeta=e.meta||null;
       $('cob-status').innerHTML=`<b>✓ ${esc(e.name||'estoque')}</b> · ${f0(Object.keys(estoqueMap).length)} produtos · salvo em ${esc(e.savedAt||'')}`}
   }catch{}
+  dgM('Cobertura restaurada');
   try{const t=await get('transitmeta');if(t&&t.meta)transitMeta=t.meta}catch{}
   try{const en=await get('encarte');                       // restaura o último Encarte carregado (aparece após o planograma abrir)
     if(en&&en.items&&en.items.length){encItems=en.items;encPer=en.per||null;   // 📅 dia do Panfleto (título da planilha)
@@ -501,13 +503,14 @@ async function boot(){
     pfSelOn=ofISO(new Date());pfSelDay=new Date().getDay();pfApplyDay(false);   // carrega a lista do dia certo (antes ficava o texto do último dia visto)
     pfDayBar();if(axCur==='pan'&&curTab==='enc')pfOpen();
   }catch{}
+  dgM('Panfleto, Oferta e Lâmina restaurados');
   const c=code();cloudBadge();
   /* ABERTURA (nov/2026): abre NA HORA com o relatório guardado no aparelho e confere a nuvem em segundo plano.
      Antes toda abertura mostrava "Baixando da nuvem…" e esperava a internet responder, mesmo com o relatório do dia já no aparelho. */
   try{
     const s=await get('current');
     if(s&&s.records){
-      bootCur=s;carAplica('cur',s);abrTxt(null,.45);await ceder();
+      dgM('Planograma pronto para calcular');bootCur=s;carAplica('cur',s);abrTxt(null,.45);await ceder();
       await loadRecords(s.records,s.meta||{},s.name,s.transit||null,false,s.savedAt,'abre');   // calcula em pedaços e desenha só a aba atual
       await depoisDeAbrir(c);
       return;
@@ -525,10 +528,11 @@ async function boot(){
 /* v72 — depois que a tela já tem dados: preços (etapa 2), depois a nuvem e o índice de fornecedores, sem disputar o 1º toque */
 let bootCur=null,bootEst=null;   // o que a abertura leu do aparelho (a conferência da nuvem compara com isto em vez de reler)
 async function depoisDeAbrir(c,semNuvem){
-  abrTxt('Abrindo preços…',.8);await ceder();
+  abrTxt('Abrindo preços…',.8);await ceder();dgM('preços: começou');
   try{await prcRestaura()}catch{}
+  dgM('preços: restaurados');if(typeof dgFecha==='function')setTimeout(dgFecha,8000);   // ⏱ v89: fecha o relatório 8 s depois (pega os travamentos logo após abrir)
   abrTxt(null,1);setTimeout(()=>{$('abr-bar').classList.add('fim');renderFresh()},350);
-  if(c&&!semNuvem)setTimeout(()=>idle(()=>{startSSE(c);loadFromCloud(c,true).catch(()=>{}).then(()=>agendaEnvio(2500))}),1200);   // v85: depois da conferência, sobe o que ficou pendente   // só baixa relatório se a nuvem tiver um NOVO; pedido/concluídos vêm sempre
+  if(c&&!semNuvem)setTimeout(()=>idle(()=>{startSSE(c);loadFromCloud(c,true).catch(()=>{}).then(()=>{dgM('nuvem conferida em segundo plano');if(typeof dgFecha==='function')dgFecha();agendaEnvio(2500)})}),1200);   // v85: depois da conferência, sobe o que ficou pendente   // só baixa relatório se a nuvem tiver um NOVO; pedido/concluídos vêm sempre
   else if(c)setTimeout(()=>startSSE(c),1200);
   setTimeout(()=>idle(()=>{if(allRecords.length)fornIdxAos()}),3000);
 }
@@ -552,13 +556,14 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v88';
+const APP_VER='v89';
 const verNum=v=>parseInt(String(v||'').replace(/\D/g,''),10)||0;   // 'v9' < 'v45' < 'v100' (comparação numérica, não alfabética)
 function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  v89:['⏱ Cronômetro da abertura em Dados › Aplicativo: mostra quanto o app levou para abrir e copia um diagnóstico com as causas'],
   v88:['🚚 Trânsito em lotes: entrega parcial do CD continua contando os dias do que falta; pedido novo vira um lote separado; “⚠ confira” quando teve entrada e o trânsito não baixou, com ajuste à mão na ficha'],
   v87:['↩ Dias em trânsito voltam a contar desde o primeiro dia (a v86 zerava na entrada e escondia entrega parcial do CD)'],
   v86:['🔧 Dias em trânsito: se o item teve entrada no estoque depois que entrou no trânsito, a contagem recomeça da entrada (era uma remessa nova)'],
