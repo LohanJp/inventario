@@ -20,7 +20,7 @@ const IC={ bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2
  folder:'<path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>'};
 const ic=(k,sz=16)=>`<svg class="ic" viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>`;
-const GLY={rup:'●',crit:'▲',aten:'◆',ok:'✓',nd:'–',sg:'■'},SLBL={rup:'Ruptura',crit:'Crítico',aten:'Atenção',ok:'Saudável',nd:'Sem MDV',sg:'Sem giro'};
+const GLY={rup:'●',crit:'▲',aten:'◆',ok:'✓',nd:'–',sg:'■',top:'🔥'},SLBL={rup:'Ruptura',crit:'Crítico',aten:'Atenção',ok:'Saudável',nd:'Sem MDV',sg:'Sem giro'};
 const NUMF=/^-?\d[\d.]*(,\d+)?$|^$/;                     // 999 · -94 · 2.207 · 1.234,56 · vazio
 function colsOk(line,cols,d){
   for(let i=0;i<cols.length;i++){const c=cols[i],nx=cols[i+1];

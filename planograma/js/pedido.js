@@ -8,6 +8,8 @@ pedido.forEach(x=>{if(!x.added)x.added=ymd0()});function ymd0(){const d=new Date
 const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const today=()=>ymd(new Date()),tomorrow=()=>{const d=new Date();d.setDate(d.getDate()+1);return ymd(d)};
 const inPed=p=>pedido.find(x=>x.p===p&&!x.done);
+/* v91: conjunto do pedido guardado para o filtro 🔥 (passesChip roda 1× por item); savePed invalida */
+let pedSetR0=null;const pedSetR=()=>pedSetR0||(pedSetR0=pedSet());
 const pedSet=()=>{const s=new Set();for(const x of pedido)if(!x.done)s.add(x.p);return s};   // ⚡ p/ filtrar 9 mil itens: inPed() varre o pedido inteiro a cada item
 const inTransit=x=>{const r=byProd.get(x.p);return !!(transitLoaded&&r&&r._t>0)};   // mercadoria a caminho: não dá para pedir até chegar
 const pend=()=>pedido.filter(x=>!x.done&&!inTransit(x)&&!x.rcd&&!pedFaltaCD(x));   // ⛔ ruptura no CD não conta como "para pedir"
@@ -40,6 +42,7 @@ function setDep(p,v){if(v)depMap[p]=true;else delete depMap[p];saveDep();depRefr
 function toggleDep(p){const v=!depMap[p];setDep(p,v);if(navigator.vibrate)navigator.vibrate(15);
   toastUndo(v?'🔎 Procurar no depósito':'Saiu de "Procurar no depósito"',()=>setDep(p,!v))}
 function savePed(){
+  pedSetR0=null;   // v91: o filtro 🔥 refaz o conjunto do pedido
   try{localStorage.setItem(LSP,JSON.stringify(pedido))}catch{}
   updBadge();
   cloudWritePedido();   // só em ação do usuário
