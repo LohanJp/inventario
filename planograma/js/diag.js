@@ -32,8 +32,9 @@ const dgLista=()=>{try{return JSON.parse(localStorage.getItem(LSDG)||'[]')||[]}c
 function dgResumo(){const el=$('dg-res');if(!el)return;const r=dgLista()[0];
   if(!r){el.textContent='⏱ Abertura: medindo… (fica pronto uns 10 s depois de abrir)';return}
   const tr=r.lt.filter(x=>x.d>=200).length,esp=r.ev.reduce((m,e)=>Math.max(m,e.esp+e.d),0);
-  el.innerHTML=`⏱ Última abertura: telas prontas em <b>${r.pronto?dgS(r.pronto)+' s':'—'}</b>`+
-    (r.fcp?` · 1º desenho em ${dgS(r.fcp)} s`:'')+(tr?` · ${tr} travada${tr>1?'s':''} longa${tr>1?'s':''}`:'')+(esp>=300?` · um toque esperou ${dgS(esp)} s`:'')}
+  /* v92 (painéis V15): sinal bom (até 3 s) · lento (3 a 6 s) · ruim (acima de 6 s), com forma + cor + palavra; na ordem em que acontece (1º desenho → telas prontas) */
+  const L=dgLista().filter(x=>x.pronto),mm=L.length>1?L.reduce((a,x)=>a+x.pronto,0)/L.length:0,sg=!r.pronto?'':r.pronto<=3000?['ok','boa']:r.pronto<=6000?['aten','lenta']:['rup','ruim'];
+  el.innerHTML=`⏱ Última abertura: ${r.fcp?`1º desenho em ${dgS(r.fcp)} s · `:''}telas prontas em <b>${r.pronto?dgS(r.pronto)+' s':'—'}</b>${sg?` <span class="dg-s dg-${sg[0]}">${GLH(sg[0])}${sg[1]}</span>`:''}`+(mm?` · média das ${L.length} últimas ${dgS(mm)} s`:'')+(tr?` · ${tr} travada${tr>1?'s':''} longa${tr>1?'s':''}`:'')+(esp>=300?` · um toque esperou ${dgS(esp)} s`:'')}
 
 /* Tamanho aproximado de cada registro do banco (medido NA HORA de copiar, sem pesar a abertura) */
 async function dgTamanhos(){const out=[];if(!idb)return out;

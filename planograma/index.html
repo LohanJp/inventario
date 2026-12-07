@@ -14,6 +14,22 @@
 <link rel="stylesheet" href="lib/framework7/framework7.min.css">
 <link rel="stylesheet" href="css/app.css">
 </head><body>
+<!-- ═══ v92 · FOLHA DE SÍMBOLOS (LEIA-ME › "Ícones e movimento"): um ícone, um sentido. Uso no JS: ico('cart',18). Traço 2,2 em currentColor (.ico no app.css) ═══ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+ <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h3l2.4 10.5a1 1 0 0 0 1 .8h8.2a1 1 0 0 0 1-.8L20 8H7"/></symbol>
+ <symbol id="i-dep" viewBox="0 0 24 24"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-7h10v7M7 17.5h10"/></symbol>
+ <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+ <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+ <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+ <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+ <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+ <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></symbol>
+ <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3 4.5 1.8V19a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></symbol>
+ <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+ <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+ <symbol id="i-cloudx" viewBox="0 0 24 24"><path d="M7 19h10a4.5 4.5 0 0 0 .6-9A6.5 6.5 0 0 0 5.2 10 4.5 4.5 0 0 0 7 19z"/><path d="M10 12.5l4 4M14 12.5l-4 4"/></symbol>
+ <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16"/><path d="M5 16l4-5 3 2.5L17 7l2 2"/></symbol>
+</defs></svg>
 <div id="app">
 <div class="view view-main safe-areas">
 <div class="page" data-name="main">
@@ -51,10 +67,12 @@
   <div id="cadban" hidden></div>
   <div class="segmented segmented-strong cssw kpsw kpsw-top" id="kpis-sw" role="group" aria-label="Sistemática da situação dos produtos"><button class="button" type="button" data-hs="">Todas</button><button class="button" type="button" data-hs="1">Sist. 1</button><button class="button" type="button" data-hs="10">Sist. 10</button><button class="button" type="button" data-hs="20">Sist. 20</button><span class="segmented-highlight"></span></div>
   <div class="card hero-card"><div class="card-content card-content-padding">
-   <div class="hero-row"><div id="h-ring" class="ring"><svg viewBox="0 0 36 36" width="92" height="92" aria-hidden="true"><circle r="15.9155" cx="18" cy="18" fill="none" stroke="var(--trk)" stroke-width="4.2"/></svg></div><div class="hero-tx"><div class="t" id="h-fil"><i class="skl" style="width:150px;height:18px"></i></div><div class="s" id="h-sub">Carregando…</div><div class="hl" id="h-health"><i class="skl" style="width:62%"></i></div></div></div>
+   <div class="hero-row"><div class="hero-tx"><div class="t" id="h-fil"><i class="skl" style="width:150px;height:18px"></i></div><div class="s" id="h-sub">Carregando…</div></div></div>
+   <div id="h-ring" class="hx" role="button"><span class="hx-sk"><i class="skl" style="width:96px;height:40px"></i><i class="skl" style="width:150px;height:12px"></i></span></div>
+   <div id="h-health" class="hx-seg"><i class="skl" style="width:100%;height:8px"></i></div>
    <div id="h-hist"></div>
    <div id="h-parc" class="h-parc" hidden></div>
-   <button class="button button-fill button-large button-round" id="h-load" type="button" hidden>📂 Carregar relatórios do dia</button>
+   <button class="button button-fill button-large button-round" id="h-load" type="button" hidden><svg class="ico" width="18" height="18" aria-hidden="true"><use href="#i-folder"/></svg> Carregar relatórios do dia</button>
    <button class="lnk h-aj" id="h-aj" type="button" data-aj="dia" hidden>Como funciona o app</button>
   </div></div>
   <div id="home-dados">
@@ -128,12 +146,12 @@
   <div class="skw sk-msg" aria-hidden="true">Carregando os anexos salvos…</div>
   <div class="pad" id="ax-enc">
    <div class="sec-h"><h2>Panfleto</h2><p>A planilha da semana: o app mostra a situação de cada item.</p></div>
-   <div class="enc-drop" id="enc-drop" role="button" tabindex="0" aria-label="Carregar planilha do panfleto"><div class="dz-ic">📂</div><div>Toque para escolher a planilha</div><small><b>.xlsx</b> ou <b>.csv</b> · EAN, código (Host) e nome</small></div>
+   <div class="enc-drop" id="enc-drop" role="button" tabindex="0" aria-label="Carregar planilha do panfleto"><div class="dz-ic"><svg class="ico" width="32" height="32" aria-hidden="true"><use href="#i-folder"/></svg></div><div>Toque para escolher a planilha</div><small><b>.xlsx</b> ou <b>.csv</b> · EAN, código (Host) e nome</small></div>
    <input type="file" id="enc-input" accept=".xlsx,.xls,.csv,.ods" style="display:none">
    <div id="enc-title" class="ax-meta" style="display:none"></div>
    <div class="row2 axsort" id="enc-sortbar" style="display:none"><label class="chip-btn chip-sel" title="Ordenar por"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><select id="enc-sort" aria-label="Ordenar por"><option value="arq">Ordem da planilha</option><option value="stat">Ruptura CD primeiro</option><option value="cob">Menor cobertura</option><option value="est">Menor estoque</option><option value="mdv">Maior MDV</option><option value="nome">Nome A–Z</option></select></label></div>
    <button class="button button-tonal" id="enc-export" style="display:none">⤓ Baixar planilha com a situação</button>
-   <button class="lnk" id="enc-del" type="button" style="display:none">🗑 Limpar o panfleto</button>
+   <button class="lnk" id="enc-del" type="button" style="display:none"><svg class="ico" width="16" height="16" aria-hidden="true"><use href="#i-trash"/></svg> Limpar o panfleto</button>
    <input class="axq" id="enc-q" type="search" aria-label="Buscar no panfleto" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Buscar no panfleto (nome, EAN ou código)…" style="display:none">
    <div id="enc-summary-box"></div>
    <div id="enc-list"></div>
@@ -142,10 +160,10 @@
   <!-- 🧾 Panfleto: cole a lista → o app procura cada item no planograma -->
   <div class="pad" id="ax-pan" style="display:none">
    <div class="sec-h"><h2>Lâmina</h2></div>
-   <details class="help"><summary>Cole a lista e toque em Buscar. <u>Como funciona?</u></summary><p>Cole a lista da lâmina (um produto por linha, com ou sem preço). O app procura cada item no planograma e mostra estoque e cobertura. Toque no <b>nome do item</b> (🔍) para pesquisá-lo direto em Produtos. Ao buscar uma lista nova, o app pergunta para qual dia ela é (segunda a domingo) e guarda uma por dia, sincronizada com os outros aparelhos.</p></details>
+   <details class="help"><summary>Cole a lista e toque em Buscar. <u>Como funciona?</u></summary><p>Cole a lista da lâmina (um produto por linha, com ou sem preço). O app procura cada item no planograma e mostra estoque e cobertura. Toque no <b>nome do item</b> (›) para pesquisá-lo direto em Produtos. Ao buscar uma lista nova, o app pergunta para qual dia ela é (segunda a domingo) e guarda uma por dia, sincronizada com os outros aparelhos.</p></details>
    <div class="ofdays" id="pf-days"></div>
    <textarea class="pf-ta" id="pf-txt" aria-label="Lista da lâmina: um produto por linha" rows="6" autocapitalize="off" spellcheck="false" placeholder="Ex.:&#10;Arroz Urbano 5kg Parboilizado · 18,90&#10;Feijão Caldo Bom 1kg Preto · 5,99"></textarea>
-   <div class="pf-btns"><button class="button button-fill button-large" id="pf-go">Buscar</button><button class="button button-tonal button-large" id="pf-paste">📋 Colar</button><button class="button button-tonal button-large" id="pf-clear">Limpar</button></div>
+   <div class="pf-btns"><button class="button button-fill button-large" id="pf-go">Buscar</button><button class="button button-tonal button-large" id="pf-paste">Colar</button><button class="button button-tonal button-large" id="pf-clear">Limpar</button></div>
    <div id="pf-meta" class="ax-meta"></div>
    <div class="row2 axsort" id="pf-sortbar" style="display:none"><label class="chip-btn chip-sel" title="Ordenar por"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><select id="pf-sort" aria-label="Ordenar por"><option value="arq">Ordem da lista</option><option value="sev">Situação (pior primeiro)</option><option value="cob">Menor cobertura</option><option value="est">Menor estoque</option><option value="mdv">Maior MDV</option><option value="nome">Nome A–Z</option></select></label></div>
    <input class="axq" id="pf-q" type="search" aria-label="Buscar na lâmina" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Buscar na lâmina (nome, EAN ou código)…" style="display:none">
@@ -158,11 +176,11 @@
    <div class="sec-h"><h2>Oferta do dia</h2></div>
    <details class="help"><summary>Escolha o dia e carregue a planilha. <u>Como funciona?</u></summary><p>Escolha o dia e carregue a planilha de ofertas (.xlsx, .csv). Cada dia da semana guarda a sua (segunda a domingo); ao carregar outra no mesmo dia da semana, a mais antiga é substituída. A coluna de preço é opcional.</p></details>
    <div class="ofdays" id="of-days"></div>
-   <div class="enc-drop" id="of-drop" role="button" tabindex="0" aria-label="Carregar planilha da oferta do dia"><div class="dz-ic">⭐</div><div id="of-droptxt">📂 Toque para carregar a planilha da oferta</div><small><b>.xlsx</b> ou <b>.csv</b> · EAN, código e descrição (preço opcional)</small></div>
+   <div class="enc-drop" id="of-drop" role="button" tabindex="0" aria-label="Carregar planilha da oferta do dia"><div class="dz-ic"><svg class="ico" width="32" height="32" aria-hidden="true"><use href="#i-folder"/></svg></div><div id="of-droptxt">Toque para carregar a planilha da oferta</div><small><b>.xlsx</b> ou <b>.csv</b> · EAN, código e descrição (preço opcional)</small></div>
    <input type="file" id="of-input" accept=".xlsx,.xls,.csv,.ods" style="display:none">
    <div id="of-title" class="ax-meta" style="display:none"></div>
    <div id="of-warn" class="ax-warn" style="display:none"></div>
-   <button class="lnk" id="of-del" type="button" style="display:none">🗑 Limpar a planilha deste dia</button>
+   <button class="lnk" id="of-del" type="button" style="display:none"><svg class="ico" width="16" height="16" aria-hidden="true"><use href="#i-trash"/></svg> Limpar a planilha deste dia</button>
    <div class="row2 axsort" id="of-sortbar" style="display:none"><label class="chip-btn chip-sel" title="Ordenar por"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><select id="of-sort" aria-label="Ordenar por"><option value="arq">Ordem da planilha</option><option value="sev">Situação (pior primeiro)</option></select></label></div>
    <input class="axq" id="of-q" type="search" aria-label="Buscar na oferta" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Buscar na oferta (nome, EAN ou código)…" style="display:none">
    <div id="of-sum" class="ax-meta"></div>
@@ -175,16 +193,16 @@
  <section id="s-data" class="page-content tab">
   <div class="wrap">
   <div class="block-title">Relatórios</div>
-  <div class="block rel-load"><label class="button button-fill button-large" for="f-multi">📂 Carregar relatórios</label><input type="file" id="f-multi" accept=".txt,.TXT,.json,text/plain" multiple></div>
+  <div class="block rel-load"><label class="button button-fill button-large" for="f-multi"><svg class="ico" width="18" height="18" aria-hidden="true"><use href="#i-folder"/></svg> Carregar relatórios</label><input type="file" id="f-multi" accept=".txt,.TXT,.json,text/plain" multiple></div>
   <div class="list list-strong list-outline-ios list-dividers inset data-list"><ul>
-   <li><div class="item-content"><div class="item-media"><span class="dic" style="--c:var(--f7-theme-color)">P</span></div><div class="item-inner"><div class="item-title">Planograma<div class="item-footer" id="d-plano">Nenhum relatório carregado</div></div></div></div><input type="file" id="f-plano" accept=".txt,.json"></li>
-   <li><div class="item-content"><div class="item-media"><span class="dic" style="--c:var(--ok)">C</span></div><div class="item-inner"><div class="item-title">Cobertura<div class="item-footer" id="cob-status">Não carregado</div></div></div></div><input type="file" id="cob-input" accept=".txt"></li>
-   <li><div class="item-content"><div class="item-media"><span class="dic" style="--c:var(--in)">T</span></div><div class="item-inner"><div class="item-title">Trânsito<div class="item-footer" id="d-trans">Não carregado</div></div></div></div><input type="file" id="f-trans" accept=".txt"></li>
-   <li><div class="item-content"><div class="item-media"><span class="dic am" style="--c:var(--am)">$</span></div><div class="item-inner"><div class="item-title">Preços <small class="opc">opcional</small><div class="item-footer" id="d-preco">Não carregado · PRODUTO.TXT e Preços do Clube</div></div></div></div><input type="file" id="f-preco" accept=".txt,.TXT,text/plain" multiple></li>
+   <li><div class="item-content"><div class="item-media"><span class="dic">P</span></div><div class="item-inner"><div class="item-title">Planograma<div class="item-footer" id="d-plano">Nenhum relatório carregado</div></div></div></div><input type="file" id="f-plano" accept=".txt,.json"></li>
+   <li><div class="item-content"><div class="item-media"><span class="dic">C</span></div><div class="item-inner"><div class="item-title">Cobertura<div class="item-footer" id="cob-status">Não carregado</div></div></div></div><input type="file" id="cob-input" accept=".txt"></li>
+   <li><div class="item-content"><div class="item-media"><span class="dic">T</span></div><div class="item-inner"><div class="item-title">Trânsito<div class="item-footer" id="d-trans">Não carregado</div></div></div></div><input type="file" id="f-trans" accept=".txt"></li>
+   <li><div class="item-content"><div class="item-media"><span class="dic">$</span></div><div class="item-inner"><div class="item-title">Preços <small class="opc">opcional</small><div class="item-footer" id="d-preco">Não carregado · PRODUTO.TXT e Preços do Clube</div></div></div></div><input type="file" id="f-preco" accept=".txt,.TXT,text/plain" multiple></li>
   </ul></div>
   <div class="block-footer">Escolha todos de uma vez: o app reconhece cada arquivo. Também abre o <b>planograma_nuvem_*.json</b>. No computador, <b>Alt+R</b> carrega e envia para a nuvem.</div>
 
-  <div class="list list-strong inset data-list"><ul><li><a class="item-link item-content" data-aj="" role="button" tabindex="0"><div class="item-media"><span class="dic" style="--c:var(--f7-theme-color)">?</span></div><div class="item-inner"><div class="item-title">Como funciona o app<div class="item-footer">Termos, números, gestos e relatórios</div></div></div></a></li></ul></div>
+  <div class="list list-strong inset data-list"><ul><li><a class="item-link item-content" data-aj="" role="button" tabindex="0"><div class="item-media"><span class="dic">?</span></div><div class="item-inner"><div class="item-title">Como funciona o app<div class="item-footer">Termos, números, gestos e relatórios</div></div></div></a></li></ul></div>
   <div class="block-title">Aparência</div>
   <div class="block block-strong inset">
    <div class="segmented segmented-strong" id="theme-seg" role="group" aria-label="Tema"><button class="button" type="button" data-t="auto">Automático</button><button class="button" type="button" data-t="light">☀ Claro</button><button class="button" type="button" data-t="dark">☾ Escuro</button><span class="segmented-highlight"></span></div>
@@ -244,7 +262,7 @@
  </div>
 </div>
 <template id="tpl-ajuda"><div class="hl-wrap"><details class="trd hlp" id="aj-dia"><summary><span>O dia a dia em 4 passos<small><span class="vh">, </span>do relatório ao pedido feito</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><ol class="hl-ol">
-<li><b>Carregue os relatórios do dia</b> — engrenagem ⚙ → <b>📂 Carregar relatórios</b> (no computador: <b>Alt+R</b>). Escolha Planograma, Cobertura e Trânsito de uma vez.</li>
+<li><b>Carregue os relatórios do dia</b> — engrenagem ⚙ → <b><svg class="ico" width="16" height="16" aria-hidden="true"><use href="#i-folder"/></svg> Carregar relatórios</b> (no computador: <b>Alt+R</b>). Escolha Planograma, Cobertura e Trânsito de uma vez.</li>
 <li><b>Olhe o Resumo</b> — a situação da loja: toque num número para abrir a lista certa em Produtos.</li>
 <li><b>Monte o Pedido</b> — nos cartões, deslize ← (ou toque em <b>Adicionar ao pedido</b> na ficha).</li>
 <li><b>Marque como feito</b> — deslize → no cartão. Errou? Toque em <b>Desfazer</b> no aviso.</li></ol></div></details><details class="trd hlp" id="aj-rel"><summary><span>Relatórios do dia<small><span class="vh">, </span>o que cada arquivo traz</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><dl class="hl-dl">
@@ -253,15 +271,15 @@
 <dt>Trânsito</dt><dd>O que está a caminho. O app anota o dia em que cada item entrou em trânsito para contar os dias.</dd>
 <dt>Preços <small>(opcional)</small></dt><dd>PRODUTO.TXT (preço normal) e Preços do Clube — aparecem na ficha.</dd></dl>
 <p>Depois de carregar, tudo vai sozinho para a nuvem e chega aos outros aparelhos.</p></div></details><details class="trd hlp" id="aj-sit"><summary><span>Situação dos produtos<small><span class="vh">, </span>o que cada cor e símbolo quer dizer</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><dl class="hl-dl">
-<dt>● Ruptura</dt><dd>Sem estoque (zerado ou negativo). Na <b>Sist. 1</b> se chama <b>Ruptura loja</b> e é quando já tem trânsito a caminho — sem trânsito, vira Ruptura CD. Na 10 e 20 é só Ruptura.</dd>
-<dt>⊘ Ruptura CD</dt><dd>Sist. 1 com menos de 40% do cadastro e nada a caminho: o CD também não tem. Pedir não resolve, por isso fica fora de Crítico, Atenção e Saudável e, no Pedido, num grupo separado. Só é calculada com o relatório de Trânsito carregado; o botão <b>⛔ Rupt. CD</b> da ficha (confirmar a Ruptura CD) aparece só na Sist. 1 sem trânsito.</dd>
-<dt>▲ Crítico</dt><dd>Cobertura menor que 7 dias.</dd>
-<dt>◆ Atenção</dt><dd>Cobertura de 7 a 14 dias.</dd>
-<dt>✓ Saudável</dt><dd>Cobertura de 15 dias ou mais.</dd>
-<dt>■ Sem giro</dt><dd>Tem estoque, mas nenhuma venda há mais de 30 dias — confira se está na gôndola.</dd>
-<dt>– Sem MDV</dt><dd>Vende tão pouco que não dá para calcular a cobertura.</dd>
+<dt><i class="gl gl-rup" aria-hidden="true"></i> Ruptura</dt><dd>Sem estoque (zerado ou negativo). Na <b>Sist. 1</b> se chama <b>Ruptura loja</b> e é quando já tem trânsito a caminho — sem trânsito, vira Ruptura CD. Na 10 e 20 é só Ruptura.</dd>
+<dt><i class="gl gl-rcd" aria-hidden="true"></i> Ruptura CD</dt><dd>Sist. 1 com menos de 40% do cadastro e nada a caminho: o CD também não tem. Pedir não resolve, por isso fica fora de Crítico, Atenção e Saudável e, no Pedido, num grupo separado. Só é calculada com o relatório de Trânsito carregado; o botão <b>⛔ Rupt. CD</b> da ficha (confirmar a Ruptura CD) aparece só na Sist. 1 sem trânsito.</dd>
+<dt><i class="gl gl-crit" aria-hidden="true"></i> Crítico</dt><dd>Cobertura menor que 7 dias.</dd>
+<dt><i class="gl gl-aten" aria-hidden="true"></i> Atenção</dt><dd>Cobertura de 7 a 14 dias.</dd>
+<dt><i class="gl gl-ok" aria-hidden="true"></i> Saudável</dt><dd>Cobertura de 15 dias ou mais.</dd>
+<dt><i class="gl gl-sg" aria-hidden="true"></i> Sem giro</dt><dd>Tem estoque, mas nenhuma venda há mais de 30 dias — confira se está na gôndola.</dd>
+<dt><i class="gl gl-nd" aria-hidden="true"></i> Sem MDV</dt><dd>Vende tão pouco que não dá para calcular a cobertura.</dd>
 <dt>🔥 Top em risco</dt><dd>Giro A ou B em Ruptura ou Crítico, com venda, sem trânsito e fora do pedido. Abre do maior MDV.</dd>
-<dt>⇢ Em trânsito</dt><dd>Tem mercadoria a caminho. Não é situação: o item conta também na sua cor.</dd>
+<dt><i class="gl gl-tr" aria-hidden="true"></i> Em trânsito</dt><dd>Tem mercadoria a caminho. Não é situação: o item conta também na sua cor.</dd>
 <dt>Alertas</dt><dd>Ruptura + Crítico (Categorias com mais alertas e Filtros).</dd>
 <dt>⚠ Conferir estoque</dt><dd>Ruptura CD que, pela cobertura, estaria Saudável: pode ser estoque só no sistema.</dd></dl>
 <p>O <b>anel</b> do Resumo mostra quantos % dos produtos estão Saudáveis, na sistemática escolhida (Todas, Sist. 1, 10 ou 20). Os números do Resumo não mudam com os filtros de Produtos.</p></div></details><details class="trd hlp" id="aj-sist"><summary><span>Sistemática 1, 10 e 20<small><span class="vh">, </span>de onde vem a mercadoria</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><dl class="hl-dl">
@@ -280,18 +298,18 @@
 <li><b>Filtros</b> escolhem situação, categoria, sistemática e mais. Enquanto há texto na busca, os filtros não escondem nada.</li>
 <li>O <b>ⓘ</b> de cada cartão abre a <b>ficha</b>: Resumo, Movimento (datas), Cadastro e <b>Histórico</b> (estoque, MDV, preço e venda estimada dia a dia, com a causa provável quando a venda cai).</li></ul></div></details><details class="trd hlp" id="aj-gestos"><summary><span>Gestos nos cartões<small><span class="vh">, </span>deslizar e tocar no botão</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><dl class="hl-dl">
 <dt>Deslizar →</dt><dd>Aparece <b>Feito</b> (ou <b>Reabrir</b>): toque nele.</dd>
-<dt>Deslizar ←</dt><dd>Aparecem dois botões: <b>🔎 Depósito</b> (marca para procurar no depósito; marcado, vira <b>Desmarcar</b>) e <b>Pedido</b> (em Produtos, Resumo e anexos) ou <b>Excluir</b> (no Pedido).</dd></dl>
+<dt>Deslizar ←</dt><dd>Aparecem dois botões: <b><svg class="ico" width="16" height="16" aria-hidden="true"><use href="#i-dep"/></svg> Depósito</b> (marca para procurar no depósito; marcado, vira <b>Desmarcar</b>) e <b>Pedido</b> (em Produtos, Resumo e anexos) ou <b>Excluir</b> (no Pedido).</dd></dl>
 <p>Todos avisam embaixo com <b>Desfazer</b>. Sem gesto: abra a ficha pelo ⓘ e use os botões.</p></div></details><details class="trd hlp" id="aj-ped"><summary><span>Pedido<small><span class="vh">, </span>os grupos e a ordem</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><dl class="hl-dl">
-<dt>📞 Para pedir · Sist. 20</dt><dd>Um grupo por fornecedor (pelo código).</dd>
-<dt>📋 Para pedir · Sist. 1</dt><dd>Pedido ao CD (inclui a Sist. 10).</dd>
-<dt>⏳ Aguardando trânsito</dt><dd>Já tem mercadoria a caminho. É aqui que fica a <b>Ruptura loja</b> da Sist. 1: sem estoque na loja, mas chegando.</dd>
-<dt>⊘ Ruptura CD</dt><dd>Tudo o que o CD não tem: as automáticas e as que você confirmou na ficha (botão <b>⛔ Rupt. CD</b>, selo ⛔). Ficam fora de "Para pedir".</dd>
-<dt>✓ Feitos</dt><dd>Saem quando chega o planograma do dia seguinte.</dd></dl>
-<p>🔥 Urgente e ⬇ Baixa mudam a ordem. Os marcados para o depósito ficam com 🔎 e contorno cinza.</p></div></details><details class="trd hlp" id="aj-anexos"><summary><span>Anexos: Panfleto, Lâmina e Oferta<small><span class="vh">, </span>conferir o que está anunciado</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><dl class="hl-dl">
+<dt><svg class="ico" width="16" height="16" aria-hidden="true"><use href="#i-phone"/></svg> Para pedir · Sist. 20</dt><dd>Um grupo por fornecedor (pelo código).</dd>
+<dt>Para pedir · Sist. 1</dt><dd>Pedido ao CD (inclui a Sist. 10).</dd>
+<dt><svg class="ico" width="16" height="16" aria-hidden="true"><use href="#i-clock"/></svg> Aguardando trânsito</dt><dd>Já tem mercadoria a caminho. É aqui que fica a <b>Ruptura loja</b> da Sist. 1: sem estoque na loja, mas chegando.</dd>
+<dt><i class="gl gl-rcd" aria-hidden="true"></i> Ruptura CD</dt><dd>Tudo o que o CD não tem: as automáticas e as que você confirmou na ficha (botão <b>⛔ Rupt. CD</b>, selo ⛔). Ficam fora de "Para pedir".</dd>
+<dt><svg class="ico" width="16" height="16" aria-hidden="true"><use href="#i-ok"/></svg> Feitos</dt><dd>Saem quando chega o planograma do dia seguinte.</dd></dl>
+<p>🔥 Urgente e ⬇ Baixa mudam a ordem. Os marcados para o depósito ficam com <svg class="ico" width="16" height="16" aria-hidden="true"><use href="#i-dep"/></svg> e contorno cinza.</p></div></details><details class="trd hlp" id="aj-anexos"><summary><span>Anexos: Panfleto, Lâmina e Oferta<small><span class="vh">, </span>conferir o que está anunciado</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><dl class="hl-dl">
 <dt>📋 Panfleto</dt><dd>A planilha da semana (.xlsx ou .csv, com EAN). Mostra a situação de cada item e os não encontrados.</dd>
 <dt>🧾 Lâmina</dt><dd>O texto da lâmina do dia, colado no campo.</dd>
 <dt>⭐ Oferta</dt><dd>A planilha da oferta do dia.</dd></dl>
-<p>Lâmina e Oferta guardam um por dia da semana. O 🔍 de um item abre o produto.</p></div></details><details class="trd hlp" id="aj-nuvem"><summary><span>Nuvem e outros aparelhos<small><span class="vh">, </span>o código da loja e os avisos do topo</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><ul class="hl-ul">
+<p>Lâmina e Oferta guardam um por dia da semana. Tocar no nome de um item (›) abre o produto.</p></div></details><details class="trd hlp" id="aj-nuvem"><summary><span>Nuvem e outros aparelhos<small><span class="vh">, </span>o código da loja e os avisos do topo</small></span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary><div class="hlp-b"><ul class="hl-ul">
 <li>Com o mesmo <b>código</b> (engrenagem ⚙), os aparelhos compartilham relatórios, pedido e feitos.</li>
 <li>Relatórios, pedido e feitos vão sozinhos para a nuvem. Sem internet, o aviso azul no Resumo mostra o que falta enviar.</li>
 <li>No topo: a data dos relatórios. Se forem de dias diferentes, aparece cada uma (<b>Plano · Cob. · Tr.</b>). O botão 🔄 confere a nuvem; o <b>ponto laranja</b> nele = algo esperando envio ou sem conexão.</li></ul></div></details></div></template>

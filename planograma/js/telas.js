@@ -12,7 +12,7 @@ dgM('Framework7 criando o app');const app=new Framework7({el:'#app',theme:'auto'
   touch:{tapHold:false,touchClicksDistanceThreshold:8},
   swipeout:{actionsNoFold:false,removeElements:false},
   sheet:{backdrop:true,closeByBackdropClick:true,swipeToClose:true},init:false});
-app.colors={primary:'#0b63ce',red:'#ff3b30'};   // ⚡ o F7 calcula um esquema Material (HCT) por cor: só as 2 usadas (antes 16 → ~0,7 s no boot com CPU 4×)
+app.colors={primary:'#0b63ce',red:'#d92d20'};   // v92 (C14): primary = --f7-theme-color e red = --cr do app.css (antes #ff3b30, um 3º vermelho) — se mudar lá, mude aqui;   // ⚡ o F7 calcula um esquema Material (HCT) por cor: só as 2 usadas (antes 16 → ~0,7 s no boot com CPU 4×)
 app.init();dgM('Framework7 iniciado');
 
 /* ═══ TEMA ═══ substitui o applyTheme do base.js (mesma assinatura): Automático · Claro · Escuro */
@@ -83,6 +83,7 @@ function go(s,fromPop){
  if(s==='home')renderHome();if(s==='prod')renderList(true);if(s==='data')renderData();if(s==='ped')renderPed();
  if(s==='enc'){axSeg();if(axCur==='pan')pfOpen();if(axCur==='dia')ofOpen();if(axCur==='enc'&&encDirty)renderEnc()}
  el.scrollTop=0;
+ if(s!==curTab&&s!=='prod'&&!document.documentElement.classList.contains('abr'))anima(el,[{opacity:0},{opacity:1}],140);   // v92 (A7): só opacidade e sem Produtos (medido: com a lista virtual custa +100 a 150 ms de CPU a 4×; deslocar recalcula os content-visibility)
  if(!fromPop&&s!==curTab){                                      // registra no histórico (home → aba; entre abas não empilha)
    if(s==='home'){pushDepois='';if(tabPushed){tabPushed=false;skipPop=true;history.back()}else if(!skipPop)history.replaceState({s:'home'},'')}
    else if(curTab==='home'){if(skipPop)pushDepois=s;else{history.pushState({s},'');tabPushed=true}}
@@ -94,25 +95,29 @@ app.on('tabShow',el=>{if(inGo||!el||!el.id)return;const s=el.id.slice(2);if(s!==
 $('nav').addEventListener('click',e=>{if(tabJust)return;const b=e.target.closest('.tab-link');if(b&&b.dataset.s===curTab)go(curTab)});   // tocar na aba atual: atualiza e volta ao topo (igual à versão anterior)
 
 /* ═══ RESUMO ═══ */
+/* v92 (painéis V3): o anel "60% saudável" abria pela boa notícia e repetia os cartões. O topo agora é o que pede ação:
+   ALERTAS = Ruptura + Crítico (o mesmo nome do filtro e das "Categorias com mais alertas"); tocar abre Produtos › Alertas.
+   Embaixo, uma barra fina com a divisão inteira (ordem e cores dos cartões, 2 px de folga entre as partes, sem texto: os números estão nos cartões). */
 const KORD=['rup','rcd','crit','aten','ok','sg','nd'];
-/* anel de saúde do estoque (uma fatia por situação) */
-function ring(c,n){let off=25,s='';
-  for(const k of KORD){const v=c[k]||0;if(!v)continue;const p=v/n*100;
-    s+=`<circle r="15.9155" cx="18" cy="18" fill="none" stroke="${COLOR[k]}" stroke-width="4.2" stroke-dasharray="${p.toFixed(3)} ${(100-p).toFixed(3)}" stroke-dashoffset="${off.toFixed(3)}"/>`;off-=p}
-  const ok=Math.round((c.ok||0)/n*100);
-  return `<svg viewBox="0 0 36 36" width="92" height="92" role="img" aria-label="${ok}% saudável"><circle r="15.9155" cx="18" cy="18" fill="none" stroke="var(--trk)" stroke-width="4.2"/>${s}<text x="18" y="18.2" text-anchor="middle" class="rg-n">${ok}%</text><text x="18" y="23.6" text-anchor="middle" class="rg-l">saudável</text></svg>`}
+function ring(c,n){const al=c.rup+c.crit,p=al/n*100;
+  return `<span class="hx-n">${f0(al)}</span><span class="hx-l"><b>Alertas</b><span>${hSist==='1'?'Ruptura loja':'Ruptura'} + Crítico · ${p>0&&p<0.1?'&lt;0,1':f1(p)}% dos produtos</span></span><span class="hx-go" aria-hidden="true">›</span>`}
+const segBar=(c,n)=>`<div class="sgb cresce" role="img" aria-label="${KORD.filter(k=>c[k]).map(k=>SLBL[k]+' '+f1(c[k]/n*100)+'%').join(', ')}">${KORD.filter(k=>c[k]).map(k=>`<i style="flex:${c[k]};background:${COLOR[k]}"></i>`).join('')}</div>`;
 /* Resumo por SISTEMÁTICA (nov/2026): '' = todas · '1' · '10' · '20' — botões acima da "Situação dos produtos" (iguais aos das categorias).
-   Vale para o círculo, os números e a lista que abre ao tocar. Lembrado no aparelho; começa na Sist. 1. Tocar no círculo alterna Todas ↔ Sist. 1. */
+   Vale para os Alertas, os números e a lista que abre ao tocar. Lembrado no aparelho; começa na Sist. 1. */
 let hSist='1';try{const v=localStorage.getItem('planograma_hsist');if(v===''||v==='10'||v==='20')hSist=v}catch{}
 const hSistOk=r=>!hSist||(hSist==='1'?isCD(r):r._sist===hSist);
-const setHSist=v=>{hSist=v;try{localStorage.setItem('planograma_hsist',v)}catch{}renderHome()};
+const setHSist=v=>{const mudou=v!==hSist;hSist=v;try{localStorage.setItem('planograma_hsist',v)}catch{}renderHome();if(mudou)resumoCresce()};
+/* v92 (A10): ao TROCAR a sistemática (nunca na abertura), toda barra do Resumo com a classe "cresce" cresce da esquerda em 220 ms e o gráfico do topo (#h-ring) entra.
+   Convenção para quem mexer no Resumo: marque a barra com class="cresce" (transform-origin à esquerda no CSS) — não precisa mexer aqui. */
+function resumoCresce(){if(mqRM.matches)return;document.querySelectorAll('#s-home .cresce').forEach(u=>anima(u,[{transform:'scaleX(0)'},{transform:'scaleX(1)'}],220));anima($('h-ring').firstElementChild,[{opacity:.35},{opacity:1}],220)}
 let homeEspera=true;   // v90 (Lohan): na abertura o Resumo é o ÚLTIMO a ser desenhado (depois de Produtos, Pedido e preços) — nuvem.js › depoisDeAbrir libera
 function renderHome(){if(abrindo||homeEspera)return;let n=allRecords.length;   // v72: na abertura ficam os esqueletos até os dados chegarem
 renderBan();
  {const f=[!estoqueLoaded&&'Cobertura',!transitLoaded&&'Trânsito'].filter(Boolean),e=$('h-parc');e.hidden=!n||!f.length;   // v83: relatório faltando → avisa que os números são parciais
   if(n&&f.length)e.textContent=`⚠ Falta ${f.join(' e ')}: números parciais${!transitLoaded?' (sem Trânsito não há Ruptura CD)':''}`}
  $('home-dados').hidden=!n;$('home-cats').hidden=!n;$('kpis-sw').hidden=!n;$('h-load').hidden=!!n;$('h-aj').hidden=!!n;                            // sem dados: só o cartão com o botão de carregar (nada de "—" soltos)
- if(!n){$('h-fil').textContent='Nenhum relatório carregado';$('h-sub').textContent='Escolha Planograma, Cobertura e Trânsito de uma vez.';$('h-ring').innerHTML='';$('h-health').innerHTML='';$('kpis').innerHTML='';$('cats').innerHTML='';return}
+ $('h-ring').closest('.hero-card').classList.toggle('vz',!n);   // v92 (C8): Resumo vazio no mesmo molde (ícone 32, título 15/600, 1 linha, 1 botão)
+ if(!n){$('h-fil').textContent='Nenhum relatório carregado';$('h-sub').textContent='Escolha Planograma, Cobertura e Trânsito de uma vez.';$('h-ring').innerHTML='<span class="vz-ic">'+ico('doc',32)+'</span>';$('h-health').innerHTML='';$('h-hist').innerHTML='';$('kpis').innerHTML='';$('cats').innerHTML='';return}
  /* v60: o Resumo NÃO depende de nenhum filtro (antes o "Esconder falta no CD / em trânsito" dos Filtros mudava os números).
     Cada item conta na sua situação (base.js): a Ruptura CD tem número próprio e fica fora de Crítico/Atenção/Saudável. */
  const R=hSist?allRecords.filter(hSistOk):allRecords;n=R.length||1;   // toque no círculo: só a Sistemática 1 (isCD, igual ao filtro "1")
@@ -120,17 +125,21 @@ renderBan();
  pedSetR0=null;for(const r of R){c[r._k]++;if(r._t>0)c.tr++;if(emRisco(r))c.top++}
  $('h-fil').textContent=(currentMeta.filial||'Filial').replace(/ - Produtos.*/i,'');
  $('h-sub').innerHTML=(hSist?`<b class="s1t">Sist. ${esc(hSist)}</b> · ${f0(R.length)} produtos`:`${esc(currentMeta.date||'')} ${esc(currentMeta.hora||'')} · ${f0(R.length)} produtos`);
- $('h-ring').classList.toggle('s1',!!hSist);$('h-ring').title=hSist?'Toque para voltar a todos os produtos':'Toque para ver só a Sistemática 1';
+ $('h-ring').title='Ver os alertas em Produtos';
  document.querySelectorAll('#kpis-sw button').forEach(b=>{const on=b.dataset.hs===hSist;b.classList.toggle('on',on);b.classList.toggle('button-active',on)});
  $('h-ring').innerHTML=ring(c,n);
  const pc=k=>Math.round(c[k]/n*1000)/10;
- $('h-health').innerHTML='';   // D6 (dez/2026): os mesmos % já estão nos cartões logo abaixo
+ $('h-health').innerHTML=segBar(c,n);   // v92 (V3): a divisão inteira numa barra fina (os % ficam nos cartões)
  histGrava();renderHist();
+ /* v92 (painéis V5): 🔥 logo depois de Crítico (os 4 que pedem ação primeiro) · número na cor do texto (a cor fica no símbolo e na barra) ·
+    0 sem barra · 🔥 é uma PARTE dos alertas (Ruptura + Crítico): a barra e o % dele são sobre os alertas, não sobre os produtos */
  const K=[['rup',hSist==='1'?'Ruptura loja':'Ruptura',hSist==='1'?'sem estoque na loja, com trânsito a caminho':'estoque zerado ou negativo','var(--cr)'],   // v74: "loja" só na Sist. 1
-['rcd','Ruptura CD','Sist. 1, sem trânsito e com menos de 40% do cadastro do planograma','var(--rcd)'],['crit','Crítico','cobertura total < 7 dias (sem Ruptura CD)','var(--crit)'],['aten','Atenção','cobertura total de 7 a 14 dias (sem Ruptura CD)','var(--am)'],['ok','Saudável','cobertura total de 15 dias ou mais','var(--ok)'],['sg','Sem giro',`com estoque, MDV 0 e sem venda há mais de ${SG_DIAS} dias`,'var(--sg)'],['nd','Sem MDV','sem MDV para calcular a cobertura','var(--mu)'],['top','Top em risco','Top em risco: giro A ou B (venda rápida/média) em ruptura ou crítico, com venda, sem trânsito e fora do pedido · abre do maior MDV','var(--fire)']];
+['rcd','Ruptura CD','Sist. 1, sem trânsito e com menos de 40% do cadastro do planograma','var(--rcd)'],['crit','Crítico','cobertura total < 7 dias (sem Ruptura CD)','var(--crit)'],['top','Top em risco','Top em risco: giro A ou B (venda rápida/média) em ruptura ou crítico, com venda, sem trânsito e fora do pedido · abre do maior MDV','var(--fire)'],['aten','Atenção','cobertura total de 7 a 14 dias (sem Ruptura CD)','var(--am)'],['ok','Saudável','cobertura total de 15 dias ou mais','var(--ok)'],['sg','Sem giro',`com estoque, MDV 0 e sem venda há mais de ${SG_DIAS} dias`,'var(--sg)'],['nd','Sem MDV','sem MDV para calcular a cobertura','var(--mu)']];
  if(transitLoaded)K.push(['tr','Em trânsito','itens com entrada a caminho','var(--in)']);   // não é situação: faixa larga embaixo
- const pct=k=>{const v=c[k]/n*100;return v>0&&v<0.1?'&lt;0,1%':f1(v)+'%'};   // % de todos os produtos
- $('kpis').innerHTML=K.filter(k=>!(k[0]==='rcd'&&(hSist==='10'||hSist==='20'))).map(k=>`<button class="kpi${k[0]==='tr'?' kw':''}" data-k="${k[0]}" style="--c:${k[3]}" title="${k[2]}" type="button"><span class="n num${c[k[0]]?'':' z'}">${f0(c[k[0]])}</span><span class="l"><b><span class="kg" aria-hidden="true">${k[0]==='tr'?'⇢':GLY[k[0]]}</span>${k[1]}</b></span><span class="kr"><i class="kb"><u style="width:${Math.max(2,c[k[0]]/n*100).toFixed(1)}%"></u></i><span class="pc num">${pct(k[0])}</span></span></button>`).join('');
+ const al=c.rup+c.crit,base=k=>k==='top'?(al||1):n;
+ const pct=k=>{const v=c[k]/base(k)*100;return v>0&&v<0.1?'&lt;0,1%':f1(v)+'%'};   // % de todos os produtos (🔥: dos alertas)
+ $('kpis').innerHTML=K.filter(k=>!(k[0]==='rcd'&&(hSist==='10'||hSist==='20'))).map(k=>{const v=c[k[0]],w=v?Math.max(2,v/base(k[0])*100):0;
+   return `<button class="kpi${k[0]==='tr'?' kw':''}" data-k="${k[0]}" style="--c:${k[3]}" title="${k[2]}" type="button"><span class="n num${v?'':' z'}">${f0(v)}</span><span class="l"><b><span class="kg" aria-hidden="true">${GLH(k[0])}</span>${k[1]}</b></span><span class="kr"><i class="kb">${w?`<u class="cresce" style="width:${w.toFixed(1)}%"></u>`:''}</i><span class="pc num">${pct(k[0])}${k[0]==='top'?' <small>dos alertas</small>':''}</span></span></button>`}).join('');
  renderCats()}
 /* v91 (Lohan) — 🔥 MAIS VENDIDOS EM RISCO virou um cartão da "Situação dos produtos": conta os itens de GIRO A ou B (giro rápido/médio) em Ruptura loja ou Crítico,
    com venda (MDV > 0), sem trânsito, fora do pedido e não feitos; tocar abre Produtos com o filtro 🔥, do maior MDV para o menor.
@@ -193,35 +202,45 @@ function histGrava(){const k=isoDe(currentMeta&&currentMeta.date);if(!k||!allRec
   if(velho&&JSON.stringify(velho)===JSON.stringify(novo))return;
   HIST[k]=novo;const ks=Object.keys(HIST).sort();while(ks.length>60)delete HIST[ks.shift()];
   try{localStorage.setItem(LSH,JSON.stringify(HIST))}catch{}}
+/* v92 (painéis V4): a linha antiga ia do menor ao maior valor (0,5 p.p. parecia um tombo) e comparava só com o dia anterior.
+   Agora: eixo a partir de 0, os relatórios guardados (até 30) com início e fim escritos, linha na cor da Ruptura (identidade) e a seta ▲▼ colorida
+   diz se melhorou no período. viewBox fixo esticado pelo CSS: não mede a tela no meio do desenho. */
 function renderHist(){const el=$('h-hist');if(!el)return;const ks=Object.keys(HIST).sort().slice(-30),m=hSist==='1'?'s1':hSist?'':'t';if(!m){el.innerHTML='';return}
   const pts=ks.map(k=>{const c=HIST[k][m];return c&&c.n?{k,v:c.rup/c.n*100}:null}).filter(Boolean);
   if(pts.length<2){el.innerHTML='';return}
-  const a=pts[pts.length-2],b=pts[pts.length-1],d=b.v-a.v,dd=k=>k.slice(8,10)+'/'+k.slice(5,7);
-  const W=84,H=22,mx=Math.max(...pts.map(p=>p.v)),mn=Math.min(...pts.map(p=>p.v)),sp=mx-mn||1;
-  const xy=pts.map((p,i)=>`${(i/(pts.length-1)*W).toFixed(1)},${(H-2-(p.v-mn)/sp*(H-4)).toFixed(1)}`).join(' ');
-  const cor=d<-0.05?'var(--ok)':d>0.05?'var(--cr)':'var(--mu)';
-  el.innerHTML=`<div class="hist" title="Ruptura por data de planograma (${pts.length} dias guardados)"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="${cor}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
-   <span>Ruptura <b>${f1(b.v)}%</b> · <b style="color:${cor}">${Math.abs(d)<0.05?'igual':(d<0?'▼ ':'▲ ')+f1(Math.abs(d))+' p.p.'}</b> desde ${dd(a.k)}</span></div>`}
+  const a=pts[0],b=pts[pts.length-1],d=b.v-a.v,dd=k=>k.slice(8,10)+'/'+k.slice(5,7);
+  const W=300,H=46,px=4,mx=Math.max(...pts.map(p=>p.v))*1.15||1;
+  const t0=+new Date(a.k),t1=+new Date(b.k),X=p=>px+(+new Date(p.k)-t0)/((t1-t0)||1)*(W-2*px),Y=v=>H-3-v/mx*(H-8);
+  const xy=pts.map(p=>`${X(p).toFixed(1)},${Y(p.v).toFixed(1)}`).join(' ');
+  const bom=d<-0.05,ruim=d>0.05,nome=hSist==='1'?'Ruptura loja':'Ruptura';
+  el.innerHTML=`<div class="hist2" title="${nome} por data de planograma (${pts.length} relatórios guardados)"><div class="h2-t"><span>${GLH('rup')}${nome} desde ${dd(a.k)}</span><span class="h2-d ${bom?'bom':ruim?'ruim':''}">${Math.abs(d)<0.05?'igual':(d<0?'▼ ':'▲ ')+f1(Math.abs(d))+' p.p.'}</span></div>
+   <div class="h2-f"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" width="100%" height="${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${H-3}" y2="${H-3}" stroke="var(--bd)" vector-effect="non-scaling-stroke"/><polygon points="${X(a).toFixed(1)},${H-3} ${xy} ${X(b).toFixed(1)},${H-3}" fill="var(--cr)" opacity=".1"/><polyline points="${xy}" fill="none" stroke="var(--cr)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><i class="h2-dot" style="left:${(X(b)/W*100).toFixed(2)}%;top:${Y(b.v).toFixed(1)}px"></i></div>
+   <div class="h2-x"><span>${f1(a.v)}% em ${dd(a.k)}</span><span><b>${f1(b.v)}%</b> em ${dd(b.k)}</span></div></div>`}
+/* v92 (painéis V6): itens por categoria, para o "% da categoria" — contado 1 vez por relatório e sistemática, não a cada desenho */
+let CTOT={src:null,m:{}};
+function catTot(cs){if(CTOT.src!==allRecords)CTOT={src:allRecords,m:{}};if(CTOT.m[cs])return CTOT.m[cs];const t={};
+  for(const r of allRecords)if(!cs||(cs==='1'?isCD(r):r._sist===cs))t[r.categoria]=(t[r.categoria]||0)+1;return CTOT.m[cs]=t}
 function renderCats(){   // D5/D7 (dez/2026): segue a sistemática do topo do Resumo · barra empilhada Ruptura + Crítico
   if(!allRecords.length){$('cats').innerHTML='<div class="empty">—</div>';return}
   const cs=hSist,g={};
   for(const r of allRecords)if((r._k==='rup'||r._k==='crit')&&(!cs||(cs==='1'?isCD(r):r._sist===cs))){const o=g[r.categoria]||(g[r.categoria]={y:0,r:0,c:0});o.y++;r._k==='rup'?o.r++:o.c++}
-  const rows=Object.entries(g).sort((a,b)=>b[1].y-a[1].y).slice(0,6),mx=Math.max(...rows.map(([,v])=>v.y),1);
-  $('cats').innerHTML=rows.length?rows.map(([k,v])=>`<button class="bar" data-c="${esc(k)}" type="button" aria-label="${esc(short(k))}: ${v.r} em ruptura e ${v.c} críticos"><span class="r"><span>${esc(short(k))}</span><b class="num"><small class="bk">${v.r} ● · ${v.c} ▲ · </small>${v.y}</b></span><i><u style="width:${v.y/mx*100}%"><s style="flex:${v.r};background:var(--cr)"></s><s style="flex:${v.c};background:var(--crit)"></s></u></i></button>`).join(''):'<div class="empty">Sem alertas nessa sistemática</div>'}
+  const rows=Object.entries(g).sort((a,b)=>b[1].y-a[1].y).slice(0,6),mx=Math.max(...rows.map(([,v])=>v.y),1),tot=catTot(cs);
+  /* v92 (V6): % da categoria ao lado do total (184 num corredor de 300 itens ≠ 184 num de 1.500) · 2 px entre Ruptura e Crítico · contagens com o glifo da situação */
+  $('cats').innerHTML=rows.length?rows.map(([k,v])=>{const t=tot[k]||v.y;return `<button class="bar" data-c="${esc(k)}" type="button" aria-label="${esc(short(k))}: ${v.r} em ruptura e ${v.c} críticos, ${f1(v.y/t*100)}% dos ${t} itens"><span class="r"><span>${esc(short(k))}</span><b class="num">${v.y}<small class="bp"> · ${Math.round(v.y/t*100)}%</small></b></span><i><u class="cresce" style="width:${v.y/mx*100}%"><s style="flex:${v.r};background:var(--cr)"></s><s style="flex:${v.c};background:var(--crit)"></s></u></i><span class="bk2"><span class="c-rup">${GLH('rup')}${v.r}</span><span class="c-crit">${GLH('crit')}${v.c}</span><span class="bt">de ${f0(t)} itens</span></span></button>`}).join(''):'<div class="empty">Sem alertas nessa sistemática</div>'}
 $('h-load').onclick=()=>$('f-multi').click();                                // Resumo vazio: abre direto o seletor do relatório
-$('h-ring').onclick=()=>{if(!allRecords.length)return;setHSist(hSist?'':'1')};
+$('h-ring').onclick=()=>{if(!allRecords.length)return;F={chip:'alert',cat:'',q:'',sort:'cobt',ent:hSist,src:'kpi'};$('q').value='';go('prod')};   // v92 (V3): o topo abre os Alertas (a sistemática troca só no seletor)
 $('kpis-sw').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.hs===hSist)return;setHSist(b.dataset.hs)};
 $('h-ring').setAttribute('role','button');
 $('kpis').onclick=e=>{const b=e.target.closest('.kpi');if(!b)return;const k=b.dataset.k;F={chip:k==='tr'?'trans':k==='rcd'?'cd':k,cat:'',q:'',sort:k==='crit'||k==='rcd'||k==='top'?'mdv_d':k==='ok'?'nome':'cobt',ent:hSist,src:'kpi'};$('q').value='';go('prod')};   // Crítico abre do maior MDV para o menor   // a lista bate com o número tocado (todas ou só Sist. 1)
 $('cats').onclick=e=>{const b=e.target.closest('.bar');if(!b)return;F={chip:'alert',cat:b.dataset.c,q:'',sort:'cobt',ent:hSist,src:'cat'};$('q').value='';go('prod')};
 /* ═══ PRODUTOS ═══ */
-const CHIPS=[['all','Todos'],['cd','Ruptura CD','warn'],['dep','🔎 Depósito'],['alert','Alertas'],['rup','Ruptura loja'],['crit','Crítico'],['aten','Atenção'],['ok','Saudável'],['sg','Sem giro'],['top','Top em risco'],['nd','Sem MDV'],['trans','Em trânsito'],['pend','Pendentes'],['done','Feitos']];
-const CHIP_C={top:'var(--fire)',rup:'var(--cr)',crit:'var(--crit)',aten:'var(--am)',ok:'var(--ok)',sg:'var(--sg)',nd:'var(--mu)',alert:'var(--cr)',cd:'var(--rcd)',trans:'var(--in)',dep:'var(--dep)',done:'var(--ok)'};   // m4 (v91): Depósito = ardósia (--dep) em todo lugar
+const CHIPS=[['all','Todos'],['cd','Ruptura CD','warn'],['dep','Depósito'],['alert','Alertas'],['rup','Ruptura loja'],['crit','Crítico'],['aten','Atenção'],['ok','Saudável'],['sg','Sem giro'],['top','Top em risco'],['nd','Sem MDV'],['trans','Em trânsito'],['pend','Pendentes'],['done','Feitos']];
+const CHIP_C={top:'var(--fire-t)',rup:'var(--cr)',crit:'var(--crit)',aten:'var(--am)',ok:'var(--ok)',sg:'var(--sg)',nd:'var(--mu)',alert:'var(--cr)',cd:'var(--rcd)',trans:'var(--in)',dep:'var(--dep)',done:'var(--ok)'};   // m4 (v91): Depósito = ardósia (--dep) em todo lugar
 /* 🔎 itens do pedido marcados para procurar no depósito (atualizado a cada renderList) */
 const LSDEP='planograma_dep';let depMap={};try{(JSON.parse(localStorage.getItem(LSDEP)||'[]')||[]).forEach(k=>{if(k)depMap[k]=true})}catch{}   // ⚠ precisa vir ANTES de refreshDep: a Oferta do dia chama refreshDep() na abertura
 let DEP=new Set();function refreshDep(){DEP=new Set(Object.keys(depMap))}
 const FORD=['all','rup','cd','crit','aten','ok','sg','nd','top','trans','alert','pend','done','dep'];
-const FLT_SHORT={dep:'🔎 Depósito',all:'Situação'};
+const FLT_SHORT={dep:'Depósito',all:'Situação'};
 const FLT_SIT=new Set(['all','rup','cd','crit','aten','ok','sg','nd','top']);   // D14: grupo "Situação" da folha de Filtros (o resto vai para "Lista")
 /* lista virtual do Framework7: só os cartões visíveis existem na tela (9 mil itens sem travar) */
 let vl=null,CH=0;
@@ -246,7 +265,7 @@ const T=toks(F.q);
   if(trOn&&!o)sel.options[0].insertAdjacentHTML('afterend','<option value="trd">Mais tempo em trânsito</option>');else if(!trOn&&o)o.remove();
   if(!trOn&&F.sort==='trd')F.sort='prio'}
  $('sort').value=F.sort;
- $('catx').innerHTML=(F.chip!=='all'?`<button class="catx sit" data-x="chip" type="button" style="--c:${CHIP_C[F.chip]||'var(--f7-theme-color)'}" aria-label="Tirar o filtro ${esc(FLT_SHORT[F.chip]||(CHIPS.find(c=>c[0]===F.chip)||[])[1]||'')}"><span class="x">✕</span> ${F.chip==='cd'?GLY.rcd:F.chip==='top'?'🔥':GLY[F.chip]||''} ${esc(F.chip==='rup'&&F.ent!=='1'?'Ruptura':F.chip==='top'?'Top em risco':(FLT_SHORT[F.chip]||(CHIPS.find(c=>c[0]===F.chip)||[])[1]||''))}</button>`:'')+((F.ent||'')!==ENT0?`<button class="catx" data-x="ent" type="button"><span class="x">✕</span> ${F.ent?(F.ent==='np'?'Sem plano':'Sist. '+esc(F.ent)):'Todas as sist.'}</button>`:'')+(F.cat?`<button class="catx" data-x="cat" type="button">✕ ${esc(short(F.cat))}</button>`:'')+(F.cob?`<button class="catx" data-x="cob" type="button">✕ ${cobTxt(F.cob)}</button>`:'')+(F.giro?`<button class="catx" data-x="giro" type="button">✕ Giro ${esc(F.giro)}</button>`:'')+(F.capx?`<button class="catx" data-x="capx" type="button">✕ Cadastro &lt; 1 caixa</button>`:'')+(F.cadx?`<button class="catx" data-x="cadx" type="button">✕ Não entraram no cadastro</button>`:'');
+ $('catx').innerHTML=(F.chip!=='all'?`<button class="catx sit" data-x="chip" type="button" style="--c:${CHIP_C[F.chip]||'var(--f7-theme-color)'}" aria-label="Tirar o filtro ${esc(FLT_SHORT[F.chip]||(CHIPS.find(c=>c[0]===F.chip)||[])[1]||'')}"><span class="x">✕</span> ${F.chip==='dep'?ico('dep',15):GLH(F.chip)} ${esc(F.chip==='rup'&&F.ent!=='1'?'Ruptura':F.chip==='top'?'Top em risco':(FLT_SHORT[F.chip]||(CHIPS.find(c=>c[0]===F.chip)||[])[1]||''))}</button>`:'')+((F.ent||'')!==ENT0?`<button class="catx" data-x="ent" type="button"><span class="x">✕</span> ${F.ent?(F.ent==='np'?'Sem plano':'Sist. '+esc(F.ent)):'Todas as sist.'}</button>`:'')+(F.cat?`<button class="catx" data-x="cat" type="button">✕ ${esc(short(F.cat))}</button>`:'')+(F.cob?`<button class="catx" data-x="cob" type="button">✕ ${cobTxt(F.cob)}</button>`:'')+(F.giro?`<button class="catx" data-x="giro" type="button">✕ Giro ${esc(F.giro)}</button>`:'')+(F.capx?`<button class="catx" data-x="capx" type="button">✕ Cadastro &lt; 1 caixa</button>`:'')+(F.cadx?`<button class="catx" data-x="cadx" type="button">✕ Não entraram no cadastro</button>`:'');
  $('catx').hidden=!$('catx').childElementCount;const fAct=nFiltros()>0;   // v83: contava a Sistemática padrão como filtro   // algum filtro ligado?
  const semCD=r=>catOk(r)&&(F.chip==='dep'||entOk(r))&&cobPass(r,F.cob)&&(!F.d111||is111(r))&&(!F.capx||capMenor(r))&&giroOk(r)&&(!F.cadx||cadNao.has(r.produto));   // todos os filtros, menos o chip e o "Esconder Ruptura CD"
  const FM=!!F.fg,fo=FM?fornIdx().get(F.fg):null;   // fornIdx() também garante r._fk em todos
@@ -271,8 +290,10 @@ if(FM&&!fo){F.fg='';$('q').value=F.q}   // fornecedor sumiu (relatório novo): v
  list.sort(T.length?(a,b)=>b._s-a._s||S[F.sort](a,b):S[F.sort]);$('cnt').textContent=(rel&&list.length?'Nenhum com todas as palavras · '+pl(list.length,'parecido'):pl(list.length,'item','itens'))+(T.length||F.fg?(fAct?' · busca ignora os filtros':''):(()=>{if(!noCD||SIT_CH.has(F.chip)||F.chip==='dep')return '';const h=allRecords.filter(r=>hideCD(r)&&semCD(r)&&passesChip(r,F.chip,true)),a=h.filter(cdRisk).length,b=h.length-a;return h.length?' · ocultando '+[a?f0(a)+' Ruptura CD':'',b?f0(b)+' em trânsito':''].filter(Boolean).join(' e '):''})());   // conta com TODOS os filtros ligados (antes ignorava giro, 1×1, fornecedor…)
  $('q-x').classList.toggle('on',!!(F.q||F.fg));
  if(!list.length){const le=$('list-empty');if(!allRecords.length)$('cnt').textContent='';   // v65: a tela vazia diz o motivo e oferece o botão certo
-  le.innerHTML=!allRecords.length?'<div class="em-ic">📄</div><p><b>Nenhum relatório carregado</b></p><p class="ln">Escolha Planograma, Cobertura e Trânsito de uma vez.</p><div style="margin-top:14px"><button class="button button-fill button-large" type="button" id="le-load">📂 Carregar relatórios do dia</button></div>'
-   :'<div class="em-ic">🔍</div><p><b>Nenhum produto com '+(T.length?'essa busca':'esses filtros')+'</b></p>'+(T.length?'<p class="ln">Confira o nome ou tente o código ou o EAN.</p>':'<div style="margin-top:14px"><button class="button button-tonal button-large" type="button" id="le-clr">Limpar filtros</button></div>');
+  le.innerHTML=!allRecords.length?vazio('doc','Nenhum relatório carregado','Escolha Planograma, Cobertura e Trânsito de uma vez.','<button class="button button-fill vz-b" type="button" id="le-load">'+ico('folder')+' Carregar relatórios do dia</button>')   // v92 (G3/C8): um molde só
+   :T.length?vazio('search','Nenhum produto com essa busca','Confira o nome ou tente o código ou o EAN.','<button class="button button-tonal vz-b" type="button" id="le-q">Limpar busca</button>')
+   :vazio('filter','Nenhum produto com esses filtros','Tire um filtro ou limpe todos.','<button class="button button-tonal vz-b" type="button" id="le-clr">Limpar filtros</button>');
+  if($('le-q'))$('le-q').onclick=()=>$('q-x').click();   // o mesmo do ✕ da busca
   if($('le-load'))$('le-load').onclick=()=>$('f-multi').click();
   if($('le-clr'))$('le-clr').onclick=()=>{F={chip:'all',cat:'',q:'',sort:F.sort,ent:ENT0};noCD=false;noCDTr=false;salvaCD();renderList(true)}}
  $('list-empty').hidden=!!list.length;$('exp-txt').hidden=!list.length;
@@ -299,8 +320,8 @@ function relaxFiltersFor(r){
 const dimTxt=r=>{const a=num(r.altura),l=num(r.largura),p=num(r.prof),t=capOf(r);if(!(a||l||p||t))return 'sem medidas';
   return `<span title="Cadastro do planograma (lastro × caixas × itens na caixa)${t?' = '+f0(t)+' un':''}">${f0(a)}×${f0(l)}×${f0(p)}</span>`};   // só as medidas no cartão (a capacidade fica na ficha)
 const infoBtn=nm=>'<button type="button" class="infb" aria-label="Abrir ficha: '+esc(nm)+'" title="Abrir ficha"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M12 11v6M12 7v.01"/></svg></button>';   // m6 (v91): o leitor de tela diz qual produto abre   // só ele abre a ficha do produto
-const PEDBADGE='<span class="ent ped" title="No pedido"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a1 1 0 0 0 .98.8h9.2a1 1 0 0 0 .98-.8L21 7H6"/></svg></span>';   // só o símbolo 🛒
-const DEPI='<span class="depi" title="Procurar no depósito">🔎</span>';
+const PEDBADGE='<span class="ent ped" title="No pedido" role="img" aria-label="No pedido"></span>';   // v92 (G1): carrinho por máscara CSS (o mesmo da folha de símbolos, 0 nó a mais)   // só o símbolo 🛒
+const DEPI='<span class="depi" title="Procurar no depósito" role="img" aria-label="Procurar no depósito"></span>';   // v92 (G1): armazém por máscara CSS
 const embTxt=r=>{const e=num(r.emb);return e?`emb. ${f0(e)}`:'emb. —'};   // P2: abreviação leva ponto
 function cardBody(r,acts,extra,noPed,nova){
   const dias=v=>v>999?'+999':f0(Math.max(v,0));   // coberturas já vêm arredondadas (dias inteiros)
@@ -313,18 +334,18 @@ function cardBody(r,acts,extra,noPed,nova){
   const neg=r._e<0&&r._k!=='rcd'?` <span class="neg" title="Estoque negativo${r._t>0?' · já em trânsito':isCD(r)?' · Ruptura CD':' · falta pedir ao fornecedor'}">▼ negativo</span>`
     :r._vir?` <span class="neg cdw" title="Pela cobertura estaria Saudável (MDV baixo), mas tem menos de 40% do cadastro e nada a caminho — pode ser estoque virtual">⚠ conferir estoque</span>`:'';   // estoque 0 ou positivo também (nov/2026)
   const sel=(r._sist?`<span class="ent e${esc(r._sist)}">${esc(ENT[r._sist]||'Sist. '+r._sist)}</span>`:'')+(!noPed&&inPed(r.produto)?' '+PEDBADGE:'')+pedTag(r.produto)+neg;
-  const cob=r._k==='sg'?(semVendaDias(r)===Infinity?'—':'<i>há </i>'+f0(semVendaDias(r))+'<i>d</i>'):r._ct===null?'—':dias(r._ct)+'<i>d</i>'+(relDif?`<span class="relp"><i class="sep">|</i><i class="rr" title="Rel. = cobertura que o relatório de Cobertura traz (só o estoque)${r._c999?' — veio 999 = sem cálculo':''}">Rel.</i>${rel?dias(r._c):'—'}</span>`:'');
+  const cob=r._k==='sg'?(semVendaDias(r)===Infinity?'—':'<i>há </i>'+f0(semVendaDias(r))+'<i>d</i>'):r._ct===null?'—':dias(r._ct)+'<i>d</i>'+(relDif?`<span class="relp" title="Rel. = cobertura que o relatório de Cobertura traz (só o estoque)${r._c999?' — veio 999 = sem cálculo':''}"><i class="rr">Rel. </i>${rel?dias(r._c):'—'}</span>`:'');   // v92 (V13): a calculada manda; a do relatório é nota pequena e cinza (sem o "|")
   return `<div class="hd"><div class="nm">${esc(r.descricao)}</div><div class="acts">${acts}${infoBtn(r.descricao)}</div></div>
  <div class="sb"><span class="sbt"><span class="cod">${esc(r.produto)}</span> · ${r._np?'<span title="Fora do planograma">sem plano</span>':(nova===undefined?dimTxt(r):nova?(()=>{const i=novaInfo(r,NOVA)||{};return `<b class="nv" title="Medida nova (era ${dimTxt(r).replace(/<[^>]+>/g,'')}): ${NOVA} dias × MDV ${f1(r._m)} ÷ emb. ${f0(num(r.emb)||1)} = ${i.quer}${i.cap?` · cortado no máximo do sistema (${LIMITE} dias ≈ ${f0(i.q)} un)`:''}">➜ 1×${nova}×${porCx(r)}${i.cap?' <small class="nvx">máx.</small>':''}</b>`})():`<b class="nv nv0" title="Sem MDV: não dá para calcular (fica fora do TXT)">${dimTxt(r).replace(/<[^>]+>/g,'')} · sem MDV</b>`)+(nova?'':' · '+embTxt(r))}</span>${sel?`<span class="sbb"> ${sel}</span>`:''}</div>
  <div class="st3">
   <div class="es">${lab('Estoque',r._e)}</div>
   <div class="es">${transitLoaded?lab('Trânsito',r._t,trd):'<small>Trânsito</small><b class="num">—</b>'}</div>
   <div><small>MDV</small><b class="num">${r._m?f1(r._m):'—'}</b></div>
-  <div class="cv" title="Dias de cobertura = (estoque + trânsito) ÷ MDV · Rel. = o que o relatório diz (só o estoque), quando é diferente"><small>${GLY[r._k]} ${r._k==='rup'?(isCD(r)?'Rupt. loja':'Ruptura'):r._k==='rcd'?'Rupt. CD':SLBL[r._k]}</small><b class="num">${cob}</b></div>
+  <div class="cv" title="Dias de cobertura = (estoque + trânsito) ÷ MDV · Rel. = o que o relatório diz (só o estoque), quando é diferente"><small class="g-${r._k}">${r._k==='rup'?(isCD(r)?'Rupt. loja':'Ruptura'):r._k==='rcd'?'Rupt. CD':SLBL[r._k]}</small><b class="num">${cob}</b></div>
  </div>${extra||''}`}
 /* cartão deslizável (Framework7 swipeout): → concluir/reabrir · ← pedido (Produtos) ou excluir (Pedido) */
-const swOk=d=>`<b>${d?'↩':'✓'}</b><span>${d?'Reabrir':'Feito'}</span>`;
-const swDep=d=>`<b>🔎</b><span>${d?'Desmarcar':'Depósito'}</span>`;   // v75: botão Depósito ao lado do Pedido/Excluir (substitui o segurar)
+const swOk=d=>`<b class="ia${d?' u':''}" aria-hidden="true"></b><span>${d?'Reabrir':'Feito'}</span>`;
+const swDep=d=>`<b class="ia" aria-hidden="true"></b><span>${d?'Desmarcar':'Depósito'}</span>`;   // v75: botão Depósito ao lado do Pedido/Excluir (substitui o segurar)
 /* T30 (v91): as ações do deslizar também funcionam no teclado e no leitor de tela (role/tabindex pelo A11Y_CLICK, nome completo no aria-label) */
 const swLbl={ok:d=>d?'Reabrir':'Marcar feito',dep:d=>d?'Desmarcar do depósito':'Marcar para o depósito',add:t=>t==='Já no pedido'?t:'Adicionar ao pedido',del:()=>'Excluir'};
 const swli=(inner,done,cls,txt,ico,p)=>`<li class="swipeout swr"><div class="swipeout-content">${inner}</div>${done===null?'':`<div class="swipeout-actions-left"><a class="swipeout-overswipe sw-ok" data-sw="ok" aria-label="${swLbl.ok(done)}">${swOk(done)}</a></div>`}<div class="swipeout-actions-right">${p===undefined?'':`<a class="sw-dep${depMap[p]?' on':''}" data-sw="dep" aria-label="${swLbl.dep(depMap[p])}">${swDep(depMap[p])}</a>`}<a class="swipeout-overswipe sw-${cls}" data-sw="${cls}" aria-label="${esc((swLbl[cls]||(()=>txt))(txt))}"><b>${ico}</b><span>${txt}</span></a></div></li>`;
@@ -334,7 +355,7 @@ function toggleDone(r,c){setFeito(r.produto,!r._d);updBadge();c.classList.toggle
   if(r._d)copyEAN(r.automacao||r.produto,'',true);
   toastUndo(r._d?'✓ Feito · EAN copiado':'↩ Reaberto',   // v84: aviso com Desfazer, como no Pedido
    ()=>{setFeito(r.produto,!r._d);updBadge();pinta()})}
-function card(r){const dp=DEP.has(r.produto);return swli(`<div class="p ${r._d?'done':''}${dp?' dep':''}" data-p="${esc(r.produto)}" style="--c:${COLOR[r._k]}">${cardBody(r,dp?DEPI:'',undefined,undefined,F.d111&&NOVA>0&&is111(r)?novaDim(r):undefined)}</div>`,r._d,'add',inPed(r.produto)?'Já no pedido':'Pedido','🛒',r.produto)}
+function card(r){const dp=DEP.has(r.produto);return swli(`<div class="p ${r._d?'done':''}${dp?' dep':''}" data-p="${esc(r.produto)}" style="--c:${COLOR[r._k]}">${cardBody(r,dp?DEPI:'',undefined,undefined,F.d111&&NOVA>0&&is111(r)?novaDim(r):undefined)}</div>`,r._d,'add',inPed(r.produto)?'Já no pedido':'Pedido','',r.produto)}
 
 /* ═══ Exportar a lista da tela (filtros + ordem) para o script de cadastro: lista_cadastro.txt = produto;altura;largura;profundidade ═══ */
 function exportaCadastro(){if(!list.length)return toast('Nenhum item na lista');
@@ -573,8 +594,8 @@ function fltCounts(){
   $('flt-clear').hidden=!(D.chip!=='all'||D.cat||(D.ent||'')!==ENT0||D.noCD||D.d111||D.capx||D.giro||cobOn(D.cob)||(!D.limpou&&F.cadx))}   // m11: some de vez (antes visibility:hidden deixava um buraco)
 function renderFlt(){refreshDep();
   const btn=c=>{   // v65: mesma ordem do Resumo
-    const g=c[0]==='cd'?GLY.rcd:GLY[c[0]]||(c[2]?ic(c[2],13):'');   // v73: Ruptura CD com ⊘ como no Resumo (⚠ parecia o ▲ de Crítico)
-    return `<button type="button" class="fs-s${D.chip===c[0]?' on':''}" data-c="${c[0]}" style="--c:${CHIP_C[c[0]]||'var(--tx)'}"><b>${g?`<i>${g}</i>`:''}${c[0]==='dep'?'🔎 Depósito':c[0]==='rup'&&D.ent!=='1'?'Ruptura':c[1]}</b><small></small></button>`};
+    const g=c[0]==='dep'?ico('dep',14):GLH(c[0])||(c[2]?ic(c[2],13):'');   // v92: glifo desenhado (GLH) e Depósito = armazém   // v73: Ruptura CD com ⊘ como no Resumo (⚠ parecia o ▲ de Crítico)
+    return `<button type="button" class="fs-s${D.chip===c[0]?' on':''}" data-c="${c[0]}" style="--c:${CHIP_C[c[0]]||'var(--tx)'}"><b>${g?`<i>${g}</i>`:''}${c[0]==='rup'&&D.ent!=='1'?'Ruptura':c[1]}</b><small></small></button>`};
   /* D14 (v91): dois grupos — "Situação" (as situações + 🔥) e "Lista" (recortes que não são situação) */
   const chs=CHIPS.slice().sort((a,b)=>FORD.indexOf(a[0])-FORD.indexOf(b[0])).filter(c=>c[0]!=='trans'||transitLoaded);
   const sit=chs.filter(c=>FLT_SIT.has(c[0])).map(btn).join(''),lst=chs.filter(c=>!FLT_SIT.has(c[0])).map(btn).join('');

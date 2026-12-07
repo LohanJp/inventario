@@ -3,6 +3,16 @@
    Todos são scripts comuns que compartilham o mesmo escopo global, então a ORDEM importa. */
 
 /* ═══ INTERFACE ═══ */
+/* v92 · MOVIMENTO (LEIA-ME › "Ícones e movimento"): só transform/opacity, 120–240 ms, pelo Web Animations (não força layout).
+   Com "reduzir movimento" no sistema não anima nada (devolve null) — a regra global do app.css zera as transições de CSS. */
+const mqRM=matchMedia('(prefers-reduced-motion: reduce)');
+const EASE_IN='cubic-bezier(.2,0,0,1)',EASE_OUT='cubic-bezier(.3,0,1,1)',EASE_POP='cubic-bezier(.34,1.56,.64,1)';   // entrar · sair · "pop" (só em coisa pequena)
+const anima=(el,kf,ms=160,ease=EASE_IN)=>{if(!el||mqRM.matches||!el.animate)return null;try{return el.animate(kf,{duration:ms,easing:ease})}catch{return null}};
+/* v92 · ÍCONES: folha de símbolos no index.html (<symbol id="i-…">) — um ícone, um sentido. Na lista virtual NÃO use isto: lá os ícones são máscara CSS (0 nó a mais) */
+const ico=(k,sz=18,cls='')=>`<svg class="ico${cls?' '+cls:''}" width="${sz}" height="${sz}" aria-hidden="true"><use href="#i-${k}"/></svg>`;
+/* v92 · ESTADO VAZIO: um molde só (regra 8 do guia) — ícone 32 px, título 15/600, 1 linha --mu, no máximo 1 botão */
+const vazio=(k,tit,linha,btn)=>`<div class="vazio"><span class="vz-ic">${ico(k,32)}</span><p class="vz-t">${tit}</p>${linha?`<p class="vz-l">${linha}</p>`:''}${btn||''}</div>`;
+
 const $=id=>document.getElementById(id);
 const num=v=>parseFloat(String(v||'0').replace(/\./g,'').replace(',','.'))||0;
 const NF0=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}),NF1=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
@@ -14,6 +24,9 @@ const dtCurta=v=>{const s=typeof v==='number'||v instanceof Date?new Date(v).toL
 const cobStatusTxt=nome=>{const d=String(estoqueMeta&&estoqueMeta.date||'').slice(0,5);return `<b>✓${d?' '+esc(d):''}</b> · ${pl(Object.keys(estoqueMap).length,'produto')}${nome?' · '+esc(nome):''}`};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 GLY.rcd='⊘';SLBL.rcd='Ruptura CD';SLBL.rup='Ruptura loja';
+/* v92 (G2) · GLIFO DA SITUAÇÃO desenhado (máscara CSS .gl-*, mesmo tamanho ótico em qualquer celular, cor = cor do texto).
+   Use GLH(k) em HTML (k = rup, rcd/cd, crit, aten, ok, sg, nd, tr, top). O GLY (texto) continua para exportações, title e aria. Na lista virtual: classe g-k no <small> (::before, 0 nó). */
+const GLH=k=>k==='top'?'🔥':GLY[k==='cd'?'rcd':k]||k==='tr'?`<i class="gl gl-${k==='cd'?'rcd':k}" aria-hidden="true"></i>`:'';
 /* v74 (Lohan): "loja" só faz sentido na Sist. 1 (onde existe a Ruptura CD); na 10 e 20 é só "Ruptura" */
 const sitLbl=r=>r._k==='rup'&&!isCD(r)?'Ruptura':SLBL[r._k];
 const COLOR={rup:'var(--cr)',rcd:'var(--rcd)',crit:'var(--crit)',aten:'var(--am)',ok:'var(--ok)',nd:'var(--mu)',sg:'var(--sg)'};   // Crítico (laranja) ≠ Ruptura (vermelho), igual ao Resumo
@@ -22,7 +35,8 @@ const LBL={rup:'Rupt. loja',rcd:'Rupt. CD',crit:'Crítico',aten:'Atenção',ok:'
 const overlayOn=()=>['sheet','scan','flt-sheet','cat-sheet'].some(i=>{const e=$(i);return !!e&&e.classList.contains('on')})||(()=>{const e=$('pf-ask');return !!e&&!!e.style.display&&e.style.display!=='none'})();   // folhas do F7 marcam aberta com .on
 let tmr,tLeft=0,tEnd=0;const tHold=new Set();
 function tFim(){clearTimeout(tmr);tHold.clear();$('toast').classList.remove('on','act')}
-function showToast(html,act,ms){const t=$('toast');t.innerHTML=html;t.title=t.textContent;t.classList.toggle('act',act);t.classList.toggle('top',overlayOn());t.classList.add('on');
+function showToast(html,act,ms){const t=$('toast');if(t.classList.contains('on'))anima(t,[{scale:.96},{scale:1}],140);t.innerHTML=html;   // v92 (A6b): mensagem trocada dá um "toque" (scale independente do translate)
+  t.title=t.textContent;t.classList.toggle('act',act);t.classList.toggle('top',overlayOn());t.classList.add('on');
   clearTimeout(tmr);tLeft=ms;tEnd=Date.now()+ms;if(!tHold.size)tmr=setTimeout(tFim,ms)}
 function toastUndo(msg,fn){showToast(`<span class="tt">${esc(msg)}</span><button class="tu" id="tu">Desfazer</button>`,true,5000);$('tu').onclick=()=>{fn();tFim()}}
 /* D16 (v91): o aviso com "Desfazer" não some enquanto o dedo, o mouse ou o foco estiver nele; ao soltar, o tempo volta a contar (mín. 1,5 s) */
@@ -51,7 +65,7 @@ let abrindo=true;
    A casca e os esqueletos já vêm no HTML; as abas respondem desde o início. Etapas: 1) estoque + planograma + trânsito → telas prontas;
    2) preços; 3) nuvem em segundo plano. O andamento aparece no subtítulo do topo e numa linha fina embaixo dele. */
 const ceder=()=>globalThis.scheduler&&scheduler.yield?scheduler.yield():new Promise(r=>setTimeout(r,0));   // deixa o toque e a pintura passarem
-function abrTxt(t,p){const f=$('fresh-t');if(t){f.textContent=t;f.classList.add('abr')}if(p!=null){const b=$('abr-bar');b.classList.remove('fim');b.firstElementChild.style.width=Math.round(p*100)+'%'}}
+function abrTxt(t,p){const f=$('fresh-t');if(t){f.textContent=t;f.classList.add('abr')}if(p!=null){const b=$('abr-bar');b.classList.remove('fim');b.firstElementChild.style.transform='scaleX('+(+p).toFixed(3)+')'}}
 function abrFim(){if(!abrindo)return;abrindo=false;document.documentElement.classList.remove('abr');
   document.querySelectorAll('[aria-busy="true"]').forEach(e=>e.setAttribute('aria-busy','false'));
   $('fresh-t').classList.remove('abr');renderFresh();renderAtual();dgM('TELAS PRONTAS (faixa "abrindo" saiu)')}

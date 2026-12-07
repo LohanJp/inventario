@@ -160,7 +160,7 @@ function cloudWriteDep(){
   clearTimeout(depT);depT=setTimeout(()=>{const body=depBody();
     fetch(cu(c,'live/dep'),{method:'PUT',headers:{'Content-Type':'application/json'},body})
       .then(r=>{if(!r.ok)throw 0;cloudErr='';if(depBody()===body)setPend('dep',false);else cloudBadge()})
-      .catch(()=>{cloudErr='sem conexão — a marcação 🔎 fica neste aparelho e é enviada sozinha quando a internet voltar';cloudBadge()})},400);
+      .catch(()=>{cloudErr='sem conexão — a marcação do depósito fica neste aparelho e é enviada sozinha quando a internet voltar';cloudBadge()})},400);
 }
 /* undefined = falha de rede (não mexe no local) · null = nuvem vazia */
 async function applyLive(c){
@@ -556,13 +556,14 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v91';
+const APP_VER='v92';
 const verNum=v=>parseInt(String(v||'').replace(/\D/g,''),10)||0;   // 'v9' < 'v45' < 'v100' (comparação numérica, não alfabética)
 function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  v92:['📊 Resumo começa pelos Alertas, com a tendência da ruptura; Histórico da ficha mostra se a venda caiu por falta de estoque, procura ou preço, e os padrões por dia da semana e parte do mês','🎨 Visual igual no iPhone e no Android, ícones novos (Depósito = armazém), telas vazias com próximo passo e animações leves (desligadas no modo reduzir movimento)'],
   v91:['✨ Revisão da interface por especialistas em texto e design: textos mais curtos e iguais em todo o app, contraste melhor no tema claro, filtro ligado à vista em Produtos, preço da ficha sem rolar, Pedido e Resumo mais compactos, Filtros em grupos','🔥 Top em risco (antigo Mais vendidos em risco) virou um cartão da Situação dos produtos: itens de giro A ou B em ruptura ou crítico — toque para ver em Produtos, do maior MDV para o menor'],
   v90:['⚡ Abertura mais rápida: Produtos primeiro, Resumo por último; Panfleto, Lâmina e Oferta só quando abrir a aba Anexos','🧹 Saíram o “Para fazer hoje” e os selos de anexos nos cartões'],
   v89:['⏱ Cronômetro da abertura em Dados › Aplicativo: mostra quanto o app levou para abrir e copia um diagnóstico com as causas'],

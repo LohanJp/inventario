@@ -118,7 +118,7 @@ function renderEnc(){encDirty=false;
   </div>`;
   const vis=ents.filter(e=>axHit('enc',e.r,[e.it.nome,e.it.ean,e.it.host].join(' ')));   // 🔍 busca do Encarte
   $('enc-list').innerHTML=(axQ.enc.trim()&&!vis.length?'<div class="empty">Nenhum item do panfleto com essa busca</div>':'')+vis.map(({it,r,k})=>r
-    ?(()=>{const dp=DEP.has(r.produto);return swrap(`<div class="p${r._d?' done':''}${dp?' dep':''}" data-p="${esc(r.produto)}" style="--c:${COLOR[r._k]}">${cardBody(r,dp?DEPI:'',k==='cd'?'<div class="sg cdx">⊘ Ruptura CD</div>':'')}</div>`,r._d,'add',inPed(r.produto)?'Já no pedido':'Pedido','🛒',r.produto)})()   // v83: concluir → e 🔎 como na Lâmina/Oferta; o selo só aparece na Ruptura CD (a situação já está no cartão)
+    ?(()=>{const dp=DEP.has(r.produto);return swrap(`<div class="p${r._d?' done':''}${dp?' dep':''}" data-p="${esc(r.produto)}" style="--c:${COLOR[r._k]}">${cardBody(r,dp?DEPI:'',k==='cd'?'<div class="sg cdx">⊘ Ruptura CD</div>':'')}</div>`,r._d,'add',inPed(r.produto)?'Já no pedido':'Pedido','',r.produto)})()   // v83: concluir → e 🔎 como na Lâmina/Oferta; o selo só aparece na Ruptura CD (a situação já está no cartão)
     :`<div class="p" style="--c:var(--mu);opacity:.6"><div class="hd"><div class="nm">${esc(it.nome||'—')}</div></div><div class="sb">EAN ${esc(it.ean)} · Cód. ${esc(it.host)} · não encontrado</div></div>`).join('');
 }
 $('enc-sort').onchange=e=>{encSort=e.target.value;renderEnc()};
@@ -257,7 +257,7 @@ function pfMatch0(q,top){
   return res.slice(0,top).map(x=>x[1])}
 try{localStorage.removeItem('planograma_axlay')}catch{}   // limpeza: preferência do antigo seletor Resumo/Card (removido)
 /* item do Panfleto / Oferta do dia: o mesmo cartão da lista de Produtos */
-const pfRowHtml=r=>{const dp=DEP.has(r.produto);return swrap(`<div class="p pfc${r._d?' done':''}${dp?' dep':''}" data-p="${esc(r.produto)}" style="--c:${COLOR[r._k]}">${cardBody(r,dp?'<span class="depi" title="Procurar no depósito">🔎</span>':'')}</div>`,r._d,'add',inPed(r.produto)?'Já no pedido':'Pedido','🛒',r.produto)};
+const pfRowHtml=r=>{const dp=DEP.has(r.produto);return swrap(`<div class="p pfc${r._d?' done':''}${dp?' dep':''}" data-p="${esc(r.produto)}" style="--c:${COLOR[r._k]}">${cardBody(r,dp?'<span class="depi" title="Procurar no depósito" role="img" aria-label="Procurar no depósito"></span>':'')}</div>`,r._d,'add',inPed(r.produto)?'Já no pedido':'Pedido','',r.produto)};
 let pfSortV='arq';try{pfSortV=localStorage.getItem('planograma_pfsort')||'arq'}catch{}   // ordem da Lâmina — lembrada no aparelho
 function renderPf(){
   const box=$('pf-list'),sum=$('pf-sum');refreshDep();
@@ -280,14 +280,14 @@ function renderPf(){
   ents.sort(PFS[pfSortV]||PFS.arq);
   $('pf-sort').value=PFS[pfSortV]?pfSortV:'arq';
   ents.forEach(({g,rs})=>{
-    const hd=`<div class="pfh" data-q="${esc(g.q||g.nome)}"><span>🔍 ${esc(g.nome)}</span>${g.preco?`<b>R$ ${esc(g.preco)}</b>`:''}</div>`,
+    const hd=`<div class="pfh" data-q="${esc(g.q||g.nome)}"><span>${esc(g.nome)}<i class="pfh-go" aria-hidden="true">›</i></span>${g.preco?`<b>R$ ${esc(g.preco)}</b>`:''}</div>`,
       rm=rs.filter(r=>!inPed(r.produto)),rp=rs.filter(r=>inPed(r.produto));
     if(rm.length)mainH.push(hd+rm.map(row).join(''));if(rp.length)pedH.push(hd+rp.map(row).join(''))});   // produtos que já estão no pedido (e não concluídos) vão para um dropdown à parte
   const found=mainH.join('');
-  const pedHtml=pedH.length?`<details class="trd" id="pfped"${pfPedOpen?' open':''} style="margin-top:14px"><summary><span>🛒 Já no pedido<small>Itens da lâmina que você já pediu</small></span><span class="cnt">${pedH.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${pedH.join('')}</details>`:'';
-  const nmHtml=nm.length?`<details class="trd" id="pfnm"${pfNmOpen?' open':''} style="margin-top:14px"><summary><span>❔ Não encontrados<small>Fora do planograma</small></span><span class="cnt">${nm.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${nm.map(g=>`<div class="pfn" data-q="${esc(g.q||g.nome)}"><span>🔍 ${esc(g.nome)}</span>${g.preco?`<b>R$ ${esc(g.preco)}</b>`:''}</div>`).join('')}</details>`:'';
+  const pedHtml=pedH.length?`<details class="trd" id="pfped"${pfPedOpen?' open':''} style="margin-top:14px"><summary><span>${ico('cart',16,'tt')}Já no pedido<small>Itens da lâmina que você já pediu</small></span><span class="cnt">${pedH.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${pedH.join('')}</details>`:'';
+  const nmHtml=nm.length?`<details class="trd" id="pfnm"${pfNmOpen?' open':''} style="margin-top:14px"><summary><span>❔ Não encontrados<small>Fora do planograma</small></span><span class="cnt">${nm.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${nm.map(g=>`<div class="pfn" data-q="${esc(g.q||g.nome)}"><span>${esc(g.nome)}<i class="pfh-go" aria-hidden="true">›</i></span>${g.preco?`<b>R$ ${esc(g.preco)}</b>`:''}</div>`).join('')}</details>`:'';
   box.innerHTML=(qOn&&!vis&&!nm.length?'<div class="empty">Nenhum item da lâmina com essa busca</div>':'')+found+pedHtml+nmHtml;
-  sum.textContent=(qOn?`🔍 ${vis} com essa busca · `:'')+`${pl(pfGroups.length,'item','itens')} · ${ok} encontrados${pedH.length?` · ${pedH.length} já no pedido`:''} · ${pfGroups.length-ok} não encontrados${alS.size?` · ${alS.size} da Sist. 1 em ruptura/crítico`:''}`}
+  sum.textContent=(qOn?`${vis} com essa busca · `:'')+`${pl(pfGroups.length,'item','itens')} · ${ok} encontrados${pedH.length?` · ${pedH.length} já no pedido`:''} · ${pfGroups.length-ok} não encontrados${alS.size?` · ${alS.size} da Sist. 1 em ruptura/crítico`:''}`}
 let pfRunTok=0;
 function pfRun(){
   const txt=$('pf-txt').value;try{localStorage.setItem(LSPF,txt)}catch{}
