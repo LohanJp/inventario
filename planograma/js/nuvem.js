@@ -27,7 +27,7 @@ function askCode(){
   const raw=prompt('Invente um código de sincronização (mín. 8 caracteres). Use o MESMO nos dois aparelhos:',code());
   if(raw===null)return '';
   const c=raw.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9_@!*+=~-]/g,'').slice(0,64);
-  if(c.length<8){toast(`Código com ${c.length} caractere(s) — precisa de 8 ou mais`);return ''}
+  if(c.length<8){toast('Código curto: use 8 caracteres ou mais');return ''}
   localStorage.setItem(LSC,c);toast('Código salvo: '+c);return c}
 
 const cu=(c,path)=>`${FB}/planograma/${encodeURIComponent(c)}/${path}.json`;
@@ -225,7 +225,7 @@ async function syncEstoque(c,ei){
   estoqueMap=data;estoqueLoaded=true;estoqueMeta=ei.meta||null;
   const nome=ei.name||'nuvem',quando=new Date().toLocaleString('pt-BR');
   bootEst={id:'estoque',map:estoqueMap,meta:estoqueMeta,name:nome,savedAt:quando,cloudAt:ei.exportedAt};if(idb)idbSave(bootEst).catch(()=>{});
-  $('cob-status').innerHTML=`<b>✓ ${esc(nome)}</b> · ${f0(Object.keys(estoqueMap).length)} produtos · da nuvem`;
+  $('cob-status').innerHTML=cobStatusTxt(nome);
   return true;
 }
 /* fundo=true (abertura do app): o app JÁ abriu com o relatório guardado no aparelho; aqui só confere, sem travar a tela,
@@ -323,11 +323,11 @@ async function cloudInfo(force){if(!force&&Date.now()-cinfoAt<60000)return;cinfo
     ]);
     const pnd=Object.keys(livePend).length?`<br><span style="color:var(--am)">⏳ Alterações deste aparelho aguardando envio (${Object.keys(livePend).map(k=>({done:'concluídos',pedido:'pedido',dep:'🔎 depósito'}[k]||k)).join(', ')})</span>`:'';
     let html='';
-    if(pi)html+=`<b>Planograma:</b> ${esc(pi.filial||'')} · ${esc(metaTxt(pi.meta||{date:pi.date}))} · ${f0(pi.total)} produtos<br>Enviado ${esc(new Date(pi.exportedAt).toLocaleString('pt-BR'))}<br>`;
+    if(pi)html+=`<b>Planograma:</b> ${esc(pi.filial||'')} · ${esc(metaTxt(pi.meta||{date:pi.date}))} · ${f0(pi.total)} produtos<br>Enviado ${esc(dtCurta(new Date(pi.exportedAt)))}<br>`;
     else  html+=`<span style="color:var(--mu)">Planograma: nenhum na nuvem</span><br>`;
-    if(ti)html+=`<b>Trânsito:</b> ${esc(metaTxt(ti.meta||{date:ti.date}))} · ${f0(ti.total)} itens · ${esc(new Date(ti.exportedAt).toLocaleString('pt-BR'))}<br>`;
+    if(ti)html+=`<b>Trânsito:</b> ${esc(metaTxt(ti.meta||{date:ti.date}))} · ${pl(ti.total,'item','itens')} · enviado ${esc(dtCurta(new Date(ti.exportedAt)))}<br>`;
     else  html+=`<span style="color:var(--mu)">Trânsito: nenhum na nuvem</span><br>`;
-    if(ei)html+=`<b>Cobertura:</b> ${esc(metaTxt(ei.meta))} · ${f0(ei.total)} itens · ${esc(new Date(ei.exportedAt).toLocaleString('pt-BR'))}`;
+    if(ei)html+=`<b>Cobertura:</b> ${esc(metaTxt(ei.meta))} · ${pl(ei.total,'item','itens')} · enviada ${esc(dtCurta(new Date(ei.exportedAt)))}`;
     else  html+=`<span style="color:var(--mu)">Cobertura: nenhuma na nuvem</span>`;
     el.innerHTML=html+pnd;
   }catch(e){el.textContent=e.message}
@@ -341,7 +341,7 @@ $('b-code').onclick=async()=>{
   cloudInfo(true);
 };
 
-/* ⬇ BAIXAR TUDO DA NUVEM em .json: o que está guardado no código (planograma, cobertura, trânsito, pedido, concluídos, 🔎,
+/* ⤓ BAIXAR CÓPIA DA NUVEM em .json: o que está guardado no código (planograma, cobertura, trânsito, pedido, concluídos, 🔎,
    ofertas, panfletos, encarte) exatamente como está no Firebase — serve de cópia de segurança e para analisar os relatórios sem os .txt */
 $('b-cloudjson').onclick=async()=>{
   const c=code();if(!c)return toast('Defina o código da nuvem primeiro');
@@ -460,7 +460,7 @@ async function enviaNuvem(){
     try{if(eUp){const r=await idbGet('estoque');if(r){r.cloudAt=now;await idbSave(r)}}}catch{}
     if(!fails.length&&!cfErros.length)put(c,'diag/envio',null);   // v84: envio limpo apaga o diagnóstico antigo
     if(fails.length||cfErros.length)put(c,'diag/envio',{at:now,ver:APP_VER,falhas:fails,erros:cfErros.slice(0,8)});   // v80: o motivo fica na nuvem para conferir
-    busy(false);toast(fails.length?'Enviado com falhas em: '+fails.join(', ')+(cfErros[0]?' · '+cfErros[0].status+' '+cfErros[0].parte+(cfErros[0].msg?': '+cfErros[0].msg.slice(0,60):''):'')+' — tente de novo':'Enviado ✓ — planograma'+(tUp?', trânsito':'')+(eUp?', cobertura':'')+(pUp.length?', preços':'')+' e pedido'+eNote);cloudInfo(true);
+    busy(false);toast(fails.length?'⚠ Faltou enviar: '+fails.join(', ')+(cfErros[0]?' (erro '+cfErros[0].status+')':'')+'. Toque em ⬆ Enviar de novo.':'Enviado ✓ — planograma'+(tUp?', trânsito':'')+(eUp?', cobertura':'')+(pUp.length?', preços':'')+' e pedido'+eNote);cloudInfo(true);
   }catch(e){busy(false);toast(e.message);try{put(c,'diag/envio',{at:new Date().toISOString(),ver:APP_VER,falhas:['geral: '+e.message],erros:cfErros.slice(0,8)})}catch{}}
 }
 
@@ -480,7 +480,7 @@ async function boot(){
     try{carimbos=(await get('carimbo'))||{};delete carimbos.id}catch{carimbos={}}
     const e=await get('estoque');
     if(e&&e.map){bootEst=e;carAplica('est',e);estoqueMap=e.map;estoqueLoaded=true;estoqueMeta=e.meta||null;
-      $('cob-status').innerHTML=`<b>✓ ${esc(e.name||'estoque')}</b> · ${f0(Object.keys(estoqueMap).length)} produtos · salvo em ${esc(e.savedAt||'')}`}
+      $('cob-status').innerHTML=cobStatusTxt(e.name||'')}
   }catch{}
   dgM('Cobertura restaurada');
   try{const t=await get('transitmeta');if(t&&t.meta)transitMeta=t.meta}catch{}
@@ -489,7 +489,7 @@ async function boot(){
       encSrc=en.kind==='xlsx'?{kind:'xlsx',name:en.name,buf:en.buf,hdr:en.hdr}:{...parseEncCSV(en.text||''),name:en.name,text:en.text||''};
       if(!encPer&&encSrc.per)encPer=encSrc.per;   // salvo antes do campo per: lê a data do título do .csv
       encCloudAt=en.cloudAt||0;encPending=!!en.pending;encSavedAt=en.savedAt||'';encLoadTs=en.loadTs||0;
-      $('enc-title').style.display='';$('enc-title').textContent=`${en.name} · ${encItems.length} itens${encPerMeta()} · salvo em ${en.savedAt||''}`}
+      $('enc-title').style.display='';$('enc-title').textContent=`${en.name} · ${encItems.length} itens${encPerMeta()} ${en.savedAt?' · salvo '+dtCurta(en.savedAt):''}`}
   }catch{}
   try{for(let w=0;w<7;w++){const o=await get('oferta-d'+w);if(o&&((o.items&&o.items.length)||(o.del&&o.pending)))ofDays[w]=o}      // restaura as planilhas da semana (1 por dia)
     if(!ofDays.some(Boolean)){                                    // versão antiga guardava só 1 planilha: vai para o dia da semana em que foi salva
@@ -563,7 +563,7 @@ addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
-  v91:['🔥 Top em risco (antigo Mais vendidos em risco) virou um cartão da Situação dos produtos: itens de giro A ou B em ruptura ou crítico — toque para ver em Produtos, do maior MDV para o menor'],
+  v91:['✨ Revisão da interface por especialistas em texto e design: textos mais curtos e iguais em todo o app, contraste melhor no tema claro, filtro ligado à vista em Produtos, preço da ficha sem rolar, Pedido e Resumo mais compactos, Filtros em grupos','🔥 Top em risco (antigo Mais vendidos em risco) virou um cartão da Situação dos produtos: itens de giro A ou B em ruptura ou crítico — toque para ver em Produtos, do maior MDV para o menor'],
   v90:['⚡ Abertura mais rápida: Produtos primeiro, Resumo por último; Panfleto, Lâmina e Oferta só quando abrir a aba Anexos','🧹 Saíram o “Para fazer hoje” e os selos de anexos nos cartões'],
   v89:['⏱ Cronômetro da abertura em Dados › Aplicativo: mostra quanto o app levou para abrir e copia um diagnóstico com as causas'],
   v88:['🚚 Trânsito em lotes: entrega parcial do CD continua contando os dias do que falta; pedido novo vira um lote separado; “⚠ confira” quando teve entrada e o trânsito não baixou, com ajuste à mão na ficha'],

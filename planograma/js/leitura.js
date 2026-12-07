@@ -12,7 +12,9 @@
 function decodeBuf(buf){let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{t=new TextDecoder('windows-1252').decode(buf)}return t.normalize('NFC')}
 const readReport=file=>file.arrayBuffer().then(decodeBuf);
 let parseWarn={realign:0,skip:0};
-const warnTxt=()=>(parseWarn.realign||parseWarn.skip)?` · ⚠ ${parseWarn.realign?parseWarn.realign+' linha(s) realinhada(s)':''}${parseWarn.realign&&parseWarn.skip?', ':''}${parseWarn.skip?parseWarn.skip+' ignorada(s)':''}`:'';
+/* P24 (v91): plural certo. leitura.js carrega ANTES de base.js (e roda sozinho nos testes em Node), por isso o plural é local aqui */
+const plL=(n,s,p)=>n+' '+(n===1?s:p);
+const warnTxt=()=>(parseWarn.realign||parseWarn.skip)?` · ⚠ ${parseWarn.realign?plL(parseWarn.realign,'linha realinhada','linhas realinhadas'):''}${parseWarn.realign&&parseWarn.skip?', ':''}${parseWarn.skip?plL(parseWarn.skip,parseWarn.realign?'ignorada':'linha ignorada',parseWarn.realign?'ignoradas':'linhas ignoradas'):''}`:'';
 /* ícones desenhados (mesmo traço da barra de baixo) e símbolos de situação: cor + FORMA, para não depender só do vermelho/verde */
 const IC={ bulb:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
  warn:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',

@@ -75,11 +75,11 @@ function parseEncXLSX(file){
   });
 }
 
-/* situação do item do encarte: falta no CD = estoque < 1 caixa (mesmo critério do botão "Sem falta CD") */
+/* situação do item do Panfleto (nomes internos: enc/encarte) */
 /* v83: o Panfleto usa a situação real — antes item em Ruptura loja ou Crítico aparecia como "✓ OK" */
 const encCD=r=>!!r&&(cdRisk(r)||!!(pedItem(r.produto)||{}).rcd);   // Ruptura CD (automática ou ⛔ confirmada no pedido)
 const encStatus=r=>!r?'miss':encCD(r)?'cd':(r._k==='rup'||r._k==='crit')?'rc':'ok';
-const ENC_EXP={ok:'OK',cd:'Falta no CD',rc:'Ruptura/Crítico',miss:'Não encontrado'};   // texto da coluna exportada continua o de antes (a planilha volta para quem mandou)
+const ENC_EXP={ok:'OK',cd:'Ruptura CD',rc:'Ruptura/Crítico',miss:'Não encontrado'};   // coluna exportada (a planilha volta para quem mandou) · T16 v91: "Falta no CD" → "Ruptura CD"
 /* liga cada item da planilha ao planograma por EAN (automacao) ou host (produto), ignorando zeros à esquerda */
 function encMatch(){
   const byEAN={},byHost={};
@@ -110,16 +110,16 @@ function renderEnc(){encDirty=false;
   ents.sort(SORT[encSort]||SORT.arq);
   const n={ok:0,rc:0,cd:0,miss:0};ents.forEach(e=>n[e.k]++);refreshDep();
   $('enc-summary-box').innerHTML=`<div class="enc-summary">
-    <div class="sk"><b>${ents.length}</b><span>TOTAL</span></div>
+    <div class="sk"><b>${ents.length}</b><span>Total</span></div>
     <div class="sk" style="color:var(--ok)"><b>${n.ok}</b><span>OK</span></div>
-    <div class="sk" style="color:var(--crit)"><b>${n.rc}</b><span>RUPT./CRÍT.</span></div>
-    <div class="sk" style="color:var(--rcd)"><b>${n.cd}</b><span>RUPTURA CD</span></div>
-    <div class="sk" style="color:var(--mu)"><b>${n.miss}</b><span>N/ENCONTR.</span></div>
+    <div class="sk" style="color:var(--crit)"><b>${n.rc}</b><span>Rupt./Crít.</span></div>
+    <div class="sk" style="color:var(--rcd)"><b>${n.cd}</b><span>Rupt. CD</span></div>
+    <div class="sk" style="color:var(--mu)"><b>${n.miss}</b><span>Não achados</span></div>
   </div>`;
   const vis=ents.filter(e=>axHit('enc',e.r,[e.it.nome,e.it.ean,e.it.host].join(' ')));   // 🔍 busca do Encarte
   $('enc-list').innerHTML=(axQ.enc.trim()&&!vis.length?'<div class="empty">Nenhum item do panfleto com essa busca</div>':'')+vis.map(({it,r,k})=>r
     ?(()=>{const dp=DEP.has(r.produto);return swrap(`<div class="p${r._d?' done':''}${dp?' dep':''}" data-p="${esc(r.produto)}" style="--c:${COLOR[r._k]}">${cardBody(r,dp?DEPI:'',k==='cd'?'<div class="sg cdx">⊘ Ruptura CD</div>':'')}</div>`,r._d,'add',inPed(r.produto)?'Já no pedido':'Pedido','🛒',r.produto)})()   // v83: concluir → e 🔎 como na Lâmina/Oferta; o selo só aparece na Ruptura CD (a situação já está no cartão)
-    :`<div class="p" style="--c:var(--mu);opacity:.6"><div class="hd"><div class="nm">${esc(it.nome||'—')}</div></div><div class="sb">EAN ${esc(it.ean)} · Host ${esc(it.host)} · não encontrado no planograma</div></div>`).join('');
+    :`<div class="p" style="--c:var(--mu);opacity:.6"><div class="hd"><div class="nm">${esc(it.nome||'—')}</div></div><div class="sb">EAN ${esc(it.ean)} · Cód. ${esc(it.host)} · não encontrado</div></div>`).join('');
 }
 $('enc-sort').onchange=e=>{encSort=e.target.value;renderEnc()};
 $('enc-list').onclick=e=>{if(Date.now()<swBlock)return;if(!e.target.closest('.infb'))return;const c=e.target.closest('.p');if(c)openSheet(byProd.get(c.dataset.p))};
@@ -181,7 +181,7 @@ async function exportEncStyled(buf,hdr,st){
   zip.file(path,'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'+new XMLSerializer().serializeToString(root));
   return zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'});
 }
-/* Exportar: a planilha volta igual à recebida, só com uma coluna a mais no fim de cada item (OK / Falta no CD) */
+/* Exportar: a planilha volta igual à recebida, só com uma coluna a mais no fim de cada item (OK / Ruptura CD / Ruptura/Crítico / Não encontrado) */
 async function exportEnc(){
   if(!encSrc||!encItems.length)return toast('Carregue uma planilha primeiro');
   const st=new Map(encMatch().map(({it,r})=>[it.row,ENC_EXP[encStatus(r)]]));
@@ -210,7 +210,7 @@ async function exportEnc(){
 }
 $('enc-export').onclick=exportEnc;
 
-/* ══ ANEXOS: menu flutuante → Encarte · Panfleto · Oferta do dia ══ */
+/* ══ ANEXOS: menu flutuante → Panfleto (enc) · Lâmina (pf) · Oferta do dia (of) ══ */
 /* 🧾 PANFLETO: cole a lista (um produto por linha) → procura cada item no planograma e mostra estoque / cobertura */
 const LSPF='planograma_pf';let pfGroups=[],pfNmOpen=false,pfPedOpen=false;                 // [{nome,preco,codes[]}] — guarda só os códigos; os números vêm sempre dos dados atuais
 const PF_STOP=new Set(['de','da','do','das','dos','com','sem','em','e','ou','tp','un','cx','sabor','sabores','tipo','cada']);
@@ -285,9 +285,9 @@ function renderPf(){
     if(rm.length)mainH.push(hd+rm.map(row).join(''));if(rp.length)pedH.push(hd+rp.map(row).join(''))});   // produtos que já estão no pedido (e não concluídos) vão para um dropdown à parte
   const found=mainH.join('');
   const pedHtml=pedH.length?`<details class="trd" id="pfped"${pfPedOpen?' open':''} style="margin-top:14px"><summary><span>🛒 Já no pedido<small>Itens da lâmina que você já pediu</small></span><span class="cnt">${pedH.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${pedH.join('')}</details>`:'';
-  const nmHtml=nm.length?`<details class="trd" id="pfnm"${pfNmOpen?' open':''} style="margin-top:14px"><summary><span>❔ Sem correspondência<small>Não achei no planograma</small></span><span class="cnt">${nm.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${nm.map(g=>`<div class="pfn" data-q="${esc(g.q||g.nome)}"><span>🔍 ${esc(g.nome)}</span>${g.preco?`<b>R$ ${esc(g.preco)}</b>`:''}</div>`).join('')}</details>`:'';
+  const nmHtml=nm.length?`<details class="trd" id="pfnm"${pfNmOpen?' open':''} style="margin-top:14px"><summary><span>❔ Não encontrados<small>Fora do planograma</small></span><span class="cnt">${nm.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${nm.map(g=>`<div class="pfn" data-q="${esc(g.q||g.nome)}"><span>🔍 ${esc(g.nome)}</span>${g.preco?`<b>R$ ${esc(g.preco)}</b>`:''}</div>`).join('')}</details>`:'';
   box.innerHTML=(qOn&&!vis&&!nm.length?'<div class="empty">Nenhum item da lâmina com essa busca</div>':'')+found+pedHtml+nmHtml;
-  sum.textContent=(qOn?`🔍 ${vis} com essa busca · `:'')+`${pfGroups.length} itens · ${ok} encontrados${pedH.length?` · ${pedH.length} já no pedido`:''} · ${pfGroups.length-ok} sem correspondência${alS.size?` · ${alS.size} da Sist. 1 em ruptura/crítico`:''}`}
+  sum.textContent=(qOn?`🔍 ${vis} com essa busca · `:'')+`${pl(pfGroups.length,'item','itens')} · ${ok} encontrados${pedH.length?` · ${pedH.length} já no pedido`:''} · ${pfGroups.length-ok} não encontrados${alS.size?` · ${alS.size} da Sist. 1 em ruptura/crítico`:''}`}
 let pfRunTok=0;
 function pfRun(){
   const txt=$('pf-txt').value;try{localStorage.setItem(LSPF,txt)}catch{}
@@ -332,7 +332,7 @@ function ensureXLSX(){
   return new Promise((res,rej)=>{const s=document.createElement('script');
     s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
     s.onload=res;s.onerror=()=>rej(new Error('sem internet para carregar o leitor de planilhas — tente um arquivo .csv'));document.head.appendChild(s)})}
-/* ☁ ENCARTE NA NUVEM: planilha em enc/data (grande) + aviso pequeno em live/enc → os outros aparelhos recebem em tempo real */
+/* ☁️ ENCARTE NA NUVEM: planilha em enc/data (grande) + aviso pequeno em live/enc → os outros aparelhos recebem em tempo real */
 let encCloudAt=0,encPending=false,encSavedAt='',encBusy=false,encLoadTs=0;   // encLoadTs = quando ESTE aparelho carregou o arquivo (v83)
 const ab2b64=buf=>{const u=new Uint8Array(buf);let t='';for(let i=0;i<u.length;i+=0x8000)t+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(t)};
 const b642ab=b=>{const t=atob(b),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u.buffer};
@@ -353,7 +353,7 @@ async function pushEnc(){
     let r=await cf(cu(c,'enc/data'),{method:'PUT',headers:H,body:JSON.stringify(data)});if(!r.ok)throw 0;
     encCloudAt=at;lastLocal=Date.now();                                  // marca ANTES do aviso, p/ não baixar o próprio eco
     r=await cf(cu(c,'live/enc'),{method:'PUT',headers:H,body:JSON.stringify({at,name:encSrc.name})});if(!r.ok)throw 0;
-    encPending=false;await encSaveLocal();toast('☁ Panfleto enviado para a nuvem');
+    encPending=false;await encSaveLocal();toast('☁️ Panfleto enviado para a nuvem');
   }catch{encCloudAt=prev;toast('⚠ Panfleto salvo só neste aparelho — não chegou na nuvem')}
   finally{encBusy=false}
 }
@@ -397,7 +397,7 @@ async function loadEncFile(file){
     encSavedAt=new Date().toLocaleString('pt-BR');encPending=!!code();   // pendente até chegar na nuvem
     encSaveLocal().then(pushEnc);
     renderEnc();
-  }catch(e){$('enc-title').textContent='Erro ao ler arquivo: '+e.message}
+  }catch(e){$('enc-title').textContent='Não consegui ler o arquivo: '+e.message}
 }
 
 /* ── Cobertura de Estoque loader ── */
@@ -411,13 +411,13 @@ async function loadCobFile(file){
     estoqueLoaded=true;setRelNovo('c',true);
     const total=Object.keys(estoqueMap).length;
     // Update status
-    $('cob-status').innerHTML=`<b>✓ ${esc(file.name)}</b> · ${f0(total)} produtos · ${f0(Object.values(estoqueMap).filter(e=>e.mdv>0).length)} com MDV`;
+    $('cob-status').innerHTML=cobStatusTxt(file.name);
     // Save to IDB alongside planogram
     if(idb)idbSave({id:'estoque',map:estoqueMap,meta:estoqueMeta,name:file.name,savedAt:new Date().toLocaleString('pt-BR')}).catch(()=>{});
     // Re-derive all records with real MDV/Cob
     derive();renderHome();if($('s-prod').classList.contains('on'))renderList(false);
     busy(false);renderData();toast(`Cobertura carregada · ${f0(total)} produtos`+warnTxt());
-  }catch(e){busy(false);$('cob-status').textContent='Erro: '+e.message}
+  }catch(e){busy(false);$('cob-status').textContent='Não consegui ler o arquivo: '+e.message}
 }
 
 $('cob-input').onchange=e=>{if(e.target.files[0])loadCobFile(e.target.files[0]);e.target.value=''};

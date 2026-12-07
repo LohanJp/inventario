@@ -19,7 +19,7 @@ const pedItem=p=>pedido.find(x=>x.p===p&&!x.done);
 /* ⚠ FALTA NO CD no Pedido (nov/2026): liga sozinho toda vez que você entra no Pedido (go) — os itens que o CD não tem
    (Sist. 1, sem trânsito, abaixo de 40% do cadastro) saem de "Para pedir" e ficam no grupo ⊘ Ruptura CD. */
 const pedFaltaCD=x=>{const r=byProd.get(x.p);return !!r&&cdRisk(r)};
-/* há quantos dias o item está marcado como ⛔ Ruptura no CD · RCD_VELHO dias sem reconferir → entra no "Para fazer hoje" */
+/* há quantos dias o item está marcado como ⛔ Ruptura no CD · RCD_VELHO dias sem reconferir → pede para reconferir (grupo Ruptura CD do Pedido) */
 const RCD_VELHO=7;
 const rcdDias=x=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(String(x&&x.rcd||''));if(!m)return 0;const h=new Date();h.setHours(0,0,0,0);return Math.max(0,Math.round((h-new Date(+m[1],+m[2]-1,+m[3]))/864e5))};
 const rcdVelhos=()=>pedido.filter(x=>x.rcd&&!x.done&&!inTransit(x)&&rcdDias(x)>=RCD_VELHO).length;
@@ -28,7 +28,7 @@ const URG={a:{t:'🔥 Urgente',c:'urg'},b:{t:'⬇ Baixa',c:'baixa'}};
 function trTag(r){const n=r?trDias(r):-1;return n<0?'':` <span class="ent trg${n>=TR_ATRASO?' atr':''}" title="Em trânsito desde ${isoBr(trDesde(r))}${n>=TR_ATRASO?' — atrasado':''}">⏳ ${n}d</span>`}
 function pedTag(p){const x=pedItem(p);if(!x)return'';
   const d=rcdDias(x);
-  return (x.rcd?` <span class="ent rcd" title="Você marcou em ${esc(String(x.rcd).split('-').reverse().join('/'))}: o CD está sem o produto">⛔ CD confirmado${d>0?' · '+d+'d':''}</span>`:'')+(URG[x.u]?` <span class="ent ${URG[x.u].c}">${URG[x.u].t}</span>`:'')+(x.done?'':trTag(byProd.get(p)))}
+  return (x.rcd?` <span class="ent rcd" title="Ruptura CD confirmada por você em ${esc(String(x.rcd).split('-').reverse().join('/'))}">⛔ Rupt. CD${d>0?' · '+d+'d':''}</span>`:'')+(URG[x.u]?` <span class="ent ${URG[x.u].c}">${URG[x.u].t}</span>`:'')+(x.done?'':trTag(byProd.get(p)))}
 function setUrg(r,u){let x=pedItem(r.produto);if(!x){if(!u)return;addPed(r,'',true);x=pedItem(r.produto)}
   if(u)x.u=u;else delete x.u;savePed()}
 function setRcd(r,v){let x=pedItem(r.produto);if(!x){if(!v)return;addPed(r,'',true);x=pedItem(r.produto)}
@@ -40,7 +40,7 @@ function saveDep(){try{localStorage.setItem(LSDEP,JSON.stringify(Object.keys(dep
 function depRefresh(){refreshDep();const s=document.querySelector('section.on');if(!s)return;const id=s.id.slice(2);if(id==='ped')renderPed();else if(id==='prod')renderList(false);else if(id==='enc'&&axCur==='pan')renderPf();else if(id==='enc'&&axCur==='dia')renderOf()}
 function setDep(p,v){if(v)depMap[p]=true;else delete depMap[p];saveDep();depRefresh()}
 function toggleDep(p){const v=!depMap[p];setDep(p,v);if(navigator.vibrate)navigator.vibrate(15);
-  toastUndo(v?'🔎 Procurar no depósito':'Saiu de "Procurar no depósito"',()=>setDep(p,!v))}
+  toastUndo(v?'🔎 Marcado para o depósito':'Desmarcado do depósito',()=>setDep(p,!v))}
 function savePed(){
   pedSetR0=null;   // v91: o filtro 🔥 refaz o conjunto do pedido
   try{localStorage.setItem(LSP,JSON.stringify(pedido))}catch{}
@@ -61,7 +61,7 @@ function addPed(r,q,noSave){if(inPed(r.produto))return false;
   if(!noSave)savePed();return true}
 function renderBan(){const n=pend().length,t=pedido.filter(x=>!x.done&&inTransit(x)).length;
  const rn=typeof code==='function'&&code()?[relNovo.p&&'Planograma',relNovo.c&&'Cobertura',relNovo.t&&'Trânsito'].filter(Boolean):[];   // v65
- $('pban').innerHTML=(rn.length?`<button class="pban pb-nv" data-up="1" type="button"><span class="pb-ic">☁️</span><span class="pb-tx"><b>${rn.join(', ').replace(/, ([^,]*)$/,' e $1')} ${typeof enviando!=='undefined'&&enviando?'sendo enviado para a nuvem…':'só neste aparelho'}</b><small>${typeof enviando!=='undefined'&&enviando?'Não precisa fazer nada':navigator.onLine?'Vai para a nuvem sozinho em instantes · toque para enviar agora':'Sem internet — vai para a nuvem sozinho quando ela voltar'}</small></span><span class="pb-go">›</span></button>`:'')+(n||t?`<button class="pban" data-go="ped" type="button"><span class="pb-ic">🛒</span><span class="pb-tx"><b>${n?`${n} ${n>1?'itens':'item'} para pedir`:'Nada para pedir agora'}</b>${t?`<small>${t} aguardando trânsito</small>`:'<small>Toque para abrir o pedido</small>'}</span><span class="pb-go">›</span></button>`:'')}
+ $('pban').innerHTML=(rn.length?`<button class="pban pb-nv" data-up="1" type="button"><span class="pb-ic">☁️</span><span class="pb-tx"><b>${typeof enviando!=='undefined'&&enviando?'Enviando '+rn.join(', ').replace(/, ([^,]*)$/,' e $1')+' para a nuvem…':rn.join(', ').replace(/, ([^,]*)$/,' e $1')+': só neste aparelho'}</b><small>${typeof enviando!=='undefined'&&enviando?'Não precisa fazer nada':navigator.onLine?'Vai para a nuvem sozinho em instantes · toque para enviar agora':'Sem internet — vai para a nuvem sozinho quando ela voltar'}</small></span><span class="pb-go">›</span></button>`:'')+(n||t?`<button class="pban" data-go="ped" type="button"><span class="pb-ic">🛒</span><span class="pb-tx"><b>${n?`${n} ${n>1?'itens':'item'} para pedir`:'Nada para pedir agora'}</b>${t?`<small>${t} aguardando trânsito</small>`:'<small>Toque para abrir o pedido</small>'}</span><span class="pb-go">›</span></button>`:'')}
 $('pban').onclick=e=>{if(e.target.closest('[data-up]'))return $('b-up').click();if(e.target.closest('[data-go]'))go('ped')};
 /* ordem da lista do pedido (vale para Para pedir · Aguardando trânsito · Concluídos) — lembrada no aparelho */
 const PED_ORD=[['nome','Nome A–Z'],['cob_a','Menor cobertura'],['cob_d','Maior cobertura'],['mdv_d','Maior MDV'],['mdv_a','Menor MDV']];
@@ -70,7 +70,7 @@ const fOpen={};let pedGB={};   // v69: fornecedores abertos/fechados (Sist. 20) 
 const dropOpen={p20:true,pnd:true,trd:false,rup:false,dnd:false};   // lembra quais grupos do pedido estão abertos ("Para pedir" já começa aberto)
 /* dica de gestos: aparece nas 3 primeiras vezes que o Pedido é aberto (ou até tocar no ✕) */
 const LSHINT='planograma_dica_gestos';let hintN=0,hintCounted=false;try{hintN=+localStorage.getItem(LSHINT)||0}catch{}
-const hintHtml=()=>hintN<=3?'<div class="hint"><span>👉 Deslize → concluir · 👈 excluir ou 🔎 depósito · <button type="button" class="lnk" data-aj="gestos">ver todos os gestos</button></span><button type="button" id="hint-x" aria-label="Fechar dica">✕</button></div>':'';
+const hintHtml=()=>hintN<=3?'<div class="hint"><span>Deslize → <b>Feito</b> · ← <b>Excluir</b> ou <b>🔎 Depósito</b> · <button type="button" class="lnk" data-aj="gestos">Ver gestos</button></span><button type="button" id="hint-x" aria-label="Fechar dica">✕</button></div>':'';
 const CHEV='<svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>';
 function renderPed(){if(abrindo)return;   // v72: sem o relatório os cartões apareceriam como "fora do planograma"
 
@@ -80,8 +80,8 @@ function renderPed(){if(abrindo)return;   // v72: sem o relatório os cartões a
  if(pedido.length&&!hintCounted){hintCounted=true;hintN++;try{localStorage.setItem(LSHINT,hintN)}catch{}}   // conta 1 vez por abertura do app
  const act0=pedido.filter(x=>!x.done&&!inTransit(x)&&!x.rcd),fcd=act0.filter(pedFaltaCD),act=act0.filter(x=>!pedFaltaCD(x)),
    tr=pedido.filter(x=>!x.done&&inTransit(x)),rc=pedido.filter(x=>!x.done&&!inTransit(x)&&x.rcd),dn=pedido.filter(x=>x.done),n=act.length;
- $('phead').innerHTML=(pedido.length?'':'<div class="ph-vz"><b>Pedido vazio</b> — adicione abaixo ou pelo 🛒 nos produtos.</div>')   // v73: sem a linha grande que repetia os números de baixo
-  +(pedido.length?`<div class="ph-st">${rc.length+fcd.length?`<span><b class="num">${n}</b> pedir</span><span><b class="num">${tr.length}</b> trânsito</span><span><b class="num">${rc.length+fcd.length}</b> rupt. CD</span><span><b class="num">${dn.length}</b> feitos</span>`:`<span><b class="num">${n}</b> para pedir</span><span><b class="num">${tr.length}</b> em trânsito</span><span><b class="num">${dn.length}</b> concluídos</span>`}</div>`:'');
+ $('phead').closest('.card').style.display=pedido.length?'':'none';$('phead').innerHTML=''   // v73: sem a linha grande que repetia os números de baixo
+  +(pedido.length?`<div class="ph-st">${rc.length+fcd.length?`<span><b class="num">${n}</b> pedir</span><span><b class="num">${tr.length}</b> trânsito</span><span><b class="num">${rc.length+fcd.length}</b> Rupt. CD</span><span><b class="num">${dn.length}</b> feitos</span>`:`<span><b class="num">${n}</b> pedir</span><span><b class="num">${tr.length}</b> trânsito</span><span><b class="num">${dn.length}</b> feitos</span>`}</div>`:'');
  const row0=x=>{const r=byProd.get(x.p),di=depMap[x.p]?DEPI:'';
   if(!r)return `<div class="pi ${x.done?'done':''}${depMap[x.p]?' dep':''}" data-p="${esc(x.p)}"><div class="hd"><div class="nm">${esc(x.d)}</div><div class="acts">${di}</div></div><div class="sb">${esc(x.p)} · fora do planograma carregado</div></div>`;
   return `<div class="p pedc ${x.done?'done':''}${depMap[x.p]?' dep':''}" data-p="${esc(x.p)}" style="--c:${COLOR[r._k]}">${cardBody(r,di,'',true)}</div>`};
@@ -104,14 +104,14 @@ function renderPed(){if(abrindo)return;   // v72: sem o relatório os cartões a
  const p20=a20.length?det('p20','id="p20"',dropOpen.p20,'📞 Para pedir · Sist. 20','Direto ao fornecedor · '+(GA.length>1?GA.length+' fornecedores':esc(fgTit(GA[0].o))),a20.length,()=>GA.length>1?GA.map(sub).join(''):ord(a20).map(row).join('')):'';
  const trHtml=p20+drop('pnd',a20.length?'📋 Para pedir · Sist. 1':'📋 Para pedir',(a20.length?'Pedido ao CD':'Ainda falta pedir')+(n10?` · inclui ${n10} da Sist. 10`:''),a1)+drop('trd','⏳ Aguardando trânsito','Ficam aqui até a mercadoria chegar',tr)+drop('rup','⊘ Ruptura CD',(()=>{   // v74 (Lohan): um grupo só com TODAS as rupturas de CD — as automáticas e as que você confirmou; a Ruptura loja continua em "Para pedir"
     const v=rc.filter(x=>rcdDias(x)>=RCD_VELHO).length;
-    return 'O CD não tem — fora de "Para pedir"'+(rc.length?` · ${rc.length} confirmada${rc.length>1?'s':''} por você`+(v?` (${v} há ${RCD_VELHO}+ dias: reconfira)`:''):'')})(),[...rc,...fcd])+drop('dnd','✓ Concluídos','Deslize → para reabrir · saem sozinhos ao carregar o planograma de um dia novo',dn,`<button class="button button-small button-tonal dn-clr" id="pc-clr" type="button">🗑 Limpar ${dn.length} concluído${dn.length>1?'s':''}</button>`);
+    return 'O CD não tem'+(rc.length?` · ${rc.length} confirmada${rc.length>1?'s':''}`+(v?` · ${v} para reconferir`:''):'')})(),[...rc,...fcd])+drop('dnd','✓ Feitos','Deslize → para reabrir · saem no planograma do dia seguinte',dn,`<button class="button button-small button-tonal dn-clr" id="pc-clr" type="button">🗑 Limpar ${pl(dn.length,'feito')}</button>`);
  const sortBar=`<div class="row2 pedsort"><label class="chip-btn chip-sel ps-sel"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg><select id="ped-sort" aria-label="Ordenar lista de pedido">${PED_ORD.map(([v,t])=>`<option value="${v}"${v===pedSort?' selected':''}>${t}</option>`).join('')}</select></label></div>`;
  /* v69: segura na tela o cartão que estava em cima — sem isso a lista "pula" ao concluir/excluir (os cartões fora da tela não têm altura medida) */
  /* mede só os cartões que estão na tela (medir um cartão fora da tela obrigaria o navegador a montá-lo — é o que o content-visibility evita) */
  const SP=$('s-ped');let ancs=[];if(curTab==='ped'&&SP.scrollTop>0){const b=SP.getBoundingClientRect(),hx=b.left+b.width/2;
   for(let y=b.top+90;y<b.top+500;y+=40){const a=document.elementFromPoint(hx,y),c=a&&a.closest('#plist [data-p]');
    if(c){const L=[...$('plist').querySelectorAll('[data-p]')],i=L.indexOf(c);ancs=L.slice(i,i+6).map(x=>[x.dataset.p,x.getBoundingClientRect().top]);break}}}
- $('plist').innerHTML=pedido.length?hintHtml()+sortBar+trHtml:'<div class="empty"><div class="em-ic">🛒</div><p>Sua lista está vazia</p><p class="ln">Busque um produto acima ou adicione pela ficha, na aba Produtos.</p><div style="margin-top:14px"><button class="button button-fill button-large" id="pe-scan" type="button">Ler código</button></div></div>'
+ $('plist').innerHTML=pedido.length?hintHtml()+sortBar+trHtml:'<div class="empty"><div class="em-ic">🛒</div><p><b>Pedido vazio</b></p><p class="ln">Busque acima, leia o código de barras ou deslize ← um cartão em Produtos.</p><div style="margin-top:14px"><button class="button button-fill button-large" id="pe-scan" type="button">Ler código de barras</button></div></div>'
  for(const [p,t] of ancs){const c=$('plist').querySelector(`[data-p="${CSS.escape(p)}"]`);if(c&&c.offsetParent){SP.scrollTop+=c.getBoundingClientRect().top-t;break}}}
 $('plist').addEventListener('change',e=>{if(e.target.id!=='ped-sort')return;pedSort=e.target.value;try{localStorage.setItem('planograma_pedsort',pedSort)}catch{}renderPed()});
 $('plist').addEventListener('toggle',e=>{const d=e.target;if(d.id in dropOpen)dropOpen[d.id]=d.open;else if(d.dataset&&d.dataset.fk)fOpen[d.dataset.fk]=d.open;
@@ -120,19 +120,24 @@ $('plist').addEventListener('click',e=>{const s=e.target.closest('summary');if(!
   if(d&&!d.open&&b&&!b.childElementCount){const f=pedGB[b.dataset.g];if(f)b.innerHTML=f()}},true);   // lembra se o grupo está aberto
 function swAddPed(r,li,c){
   if(inPed(r.produto))return toast('Já está no pedido');
-  addS(r);const sp=li&&li.querySelector('[data-sw=add] span');if(sp)sp.textContent='Já no pedido';
+  addS(r);const sp=li&&li.querySelector('[data-sw=add] span');if(sp){sp.textContent='Já no pedido';sp.parentNode.setAttribute('aria-label','Já no pedido')}
   if(c&&!c.querySelector('.ent.ped')){const sb=c.querySelector('.sb');if(sb){const e1=sb.querySelector('.ent');if(e1)e1.insertAdjacentHTML('afterend',' '+PEDBADGE);else sb.insertAdjacentHTML('beforeend',' '+PEDBADGE)}}   // 🛒 logo depois do selo CD
   toastUndo(addMsg(r),()=>{const i=pedido.findIndex(y=>y.p===r.produto&&!y.done);if(i<0)return;pedido.splice(i,1);savePed();if(sp&&sp.isConnected)sp.textContent='Pedido';const b=c&&c.querySelector('.ent.ped');if(b)b.remove();updBadge();const s=document.querySelector('section.on');if(s&&s.id==='s-home')renderHome()})}   // v84: Desfazer também aqui (a ajuda promete em todos os gestos)
-/* ═══ GESTOS (Framework7 swipeout) — Produtos, Pedido, Encarte, Panfleto e Oferta do dia ═══
+/* ═══ GESTOS (Framework7 swipeout) — Produtos, Pedido, Panfleto, Lâmina e Oferta do dia ═══
    → concluir / reabrir · ← pedido (Produtos e anexos) ou excluir (Pedido) + 🔎 depósito em todas. Arrastar até o fim já executa a ação. */
 let swBlock=0;
 app.on('swipeoutOpen swipeoutOpened',()=>{swBlock=Date.now()+350});      // evita o "clique fantasma" que abriria a ficha
+/* T30 (v91): no teclado, o foco numa ação do deslizar abre o cartão para o lado dela (a ação aparece); sair do cartão fecha */
+document.addEventListener('focusin',e=>{const a=e.target.closest&&e.target.closest('[data-sw]');if(!a)return;const li=a.closest('.swipeout');
+  if(li&&!li.classList.contains('swipeout-opened'))app.swipeout.open(li,a.closest('.swipeout-actions-left')?'left':'right')});
+document.addEventListener('focusout',e=>{const a=e.target.closest&&e.target.closest('[data-sw]');if(!a)return;const li=a.closest('.swipeout');
+  if(li&&!li.contains(e.relatedTarget)&&li.classList.contains('swipeout-opened'))app.swipeout.close(li)});
 document.addEventListener('click',e=>{
   const a=e.target.closest('[data-sw]');if(!a)return;e.preventDefault();
   const li=a.closest('.swipeout'),c=li&&li.querySelector('.swipeout-content>[data-p]');if(!c)return;
   swBlock=Date.now()+350;const act=a.dataset.sw;
   if(act==='dep'){app.swipeout.close(li);const p=c.dataset.p;setTimeout(()=>{toggleDep(p);   // v75: 🔎 Depósito no deslizar ← (todas as telas)
-    const v=!!depMap[p];c.classList.toggle('dep',v);if(a.isConnected){a.innerHTML=swDep(v);a.classList.toggle('on',v)}
+    const v=!!depMap[p];c.classList.toggle('dep',v);if(a.isConnected){a.innerHTML=swDep(v);a.classList.toggle('on',v);a.setAttribute('aria-label',swLbl.dep(v))}
     const ac=c.querySelector('.acts'),di=c.querySelector('.depi');if(v&&!di&&ac)ac.insertAdjacentHTML('afterbegin',DEPI);else if(!v&&di)di.remove();   // v83: o 🔎 também nas telas que não redesenham
     if(li.closest('#h-top'))renderHome()},260);return}   // telas que não redesenham (Resumo, Encarte)
   if(li.closest('#plist')){                                              // PEDIDO
@@ -140,22 +145,22 @@ document.addEventListener('click',e=>{
     if(act==='ok'){app.swipeout.close(li);setTimeout(()=>{const v=!x.done,r=byProd.get(x.p),nm=r?r.descricao:x.p;setFeito(x.p,v);renderPed();   // → concluir: volta suave e alterna
       toastUndo((v?'✓ Feito · ':'↩ Reaberto · ')+nm,()=>{setFeito(x.p,!v);renderPed()})},260)}   // v73: aviso com Desfazer (como o excluir)
     else if(act==='del'){app.swipeout.delete(li,()=>{const idx=pedido.indexOf(x);if(idx<0)return;pedido.splice(idx,1);savePed();renderPed();   // ← excluir: sai da tela e aparece "Desfazer"
-      toastUndo('Item removido',()=>{if(pedido.some(y=>y.p===x.p))return;pedido.splice(Math.min(idx,pedido.length),0,x);savePed();renderPed()})})}   // v84: se o item já voltou (outro aparelho/leitor), não duplica
+      toastUndo('Removido do pedido',()=>{if(pedido.some(y=>y.p===x.p))return;pedido.splice(Math.min(idx,pedido.length),0,x);savePed();renderPed()})})}   // v84: se o item já voltou (outro aparelho/leitor), não duplica
     return}
   const r=byProd.get(c.dataset.p);app.swipeout.close(li);if(!r)return;   // PRODUTOS / ANEXOS
   if(act==='ok')toggleDone(r,c);else if(act==='add')swAddPed(r,li,c);
-  if(li.closest('#h-top'))setTimeout(renderHome,280)});   // v83: Mais vendidos em risco — a faixa e o "Para fazer hoje" acompanham
+  if(li.closest('#h-top'))setTimeout(renderHome,280)});   // v83: faixa do Resumo (#h-top) acompanha
 $('plist').onclick=e=>{if(Date.now()<swBlock)return;
   if(e.target.closest('#hint-x')){hintN=99;try{localStorage.setItem(LSHINT,hintN)}catch{}renderPed();return}
   if(e.target.closest('#pc-clr')){const antes=pedido.slice(),n=pedLimpaConcl();renderPed();
-    if(n)toastUndo(`${n} concluído${n>1?'s':''} removido${n>1?'s':''} do pedido`,()=>{const tem=new Set(pedido.map(x=>x.p));pedido=[...pedido,...antes.filter(x=>x.done&&!tem.has(x.p))];savePed();renderPed()});return}
+    if(n)toastUndo(`${pl(n,'feito')} removido${n>1?'s':''} do pedido`,()=>{const tem=new Set(pedido.map(x=>x.p));pedido=[...pedido,...antes.filter(x=>x.done&&!tem.has(x.p))];savePed();renderPed()});return}
   if(e.target.closest('#pe-scan'))return $('b-scan2').click();
-const c=e.target.closest('.pedc,.pi');if(!c||(c.classList.contains('pedc')&&!e.target.closest('.infb')))return;openSheet(byProd.get(c.dataset.p))};
+const c=e.target.closest('.pedc,.pi');if(!c||(c.classList.contains('pedc')&&!e.target.closest('.infb')))return;openSheet(byProd.get(c.dataset.p))};   // D8 recusado (dez/2026): a ficha abre só no ⓘ
 $('pq').oninput=debounce(e=>{const T=toks(e.target.value);if(!T.length||T.join('').length<2){$('pres').innerHTML='';return}
  const P=pedSet();let m=allRecords.filter(r=>!P.has(r.produto)&&(r._s=score(r,T))>0);
  if(!m.length&&T.length>1)m=allRecords.filter(r=>!P.has(r.produto)&&(r._s=score(r,T,true))>0);
  m=m.sort((a,b)=>b._s-a._s).slice(0,8);
- $('pres').innerHTML=m.length?'<div class="list list-strong list-dividers inset pres-l"><ul>'+m.map(r=>`<li><a class="item-link item-content pr" data-p="${esc(r.produto)}"><div class="item-media"><i class="pdot" style="--c:${COLOR[r._k]}"></i></div><div class="item-inner"><div class="item-title">${esc(r.descricao)}<div class="item-footer">${esc(r.produto)} · estoque ${f0(r._e)} · ${sitLbl(r)}</div></div><div class="item-after"><b class="pr-add">+</b></div></div></a></li>`).join('')+'</ul></div>':'<div class="empty">Nenhum produto</div>'},180);
+ $('pres').innerHTML=m.length?'<div class="list list-strong list-dividers inset pres-l"><ul>'+m.map(r=>`<li><a class="item-link item-content pr" data-p="${esc(r.produto)}"><div class="item-media"><i class="pdot" style="--c:${COLOR[r._k]}"></i></div><div class="item-inner"><div class="item-title">${esc(r.descricao)}<div class="item-footer">${esc(r.produto)} · estoque ${f0(r._e)} · ${sitLbl(r)}</div></div><div class="item-after"><b class="pr-add">+</b></div></div></a></li>`).join('')+'</ul></div>':'<div class="empty">Nenhum produto com essa busca</div>'},180);
 $('pres').onclick=e=>{const c=e.target.closest('.pr');if(!c)return;addS(byProd.get(c.dataset.p));$('pq').value='';$('pres').innerHTML='';renderPed();toast(addMsg(byProd.get(c.dataset.p)))};
 
 
@@ -181,10 +186,10 @@ function openSheet(r){if(!r)return;fichaR=r;const kv=([a,b])=>`<div class="kv"><
  const sgk=r._k==='sg',ebx=num(r.emb)||1,x0=pedItem(r.produto)||{},cap=r._np?0:capOf(r);
  const cx=n=>ebx>1&&n>=ebx?` · ${f0(Math.floor(n/ebx))} cx`:'';
  const ctTxt=r._ct===null||sgk?'—':(r._ct>999?'+999':f0(Math.max(r._ct,0))),rcTxt=r._c999?'999':r._c===null||sgk?'':f0(Math.max(r._c,0));
- const sub=`${GLY[r._k]} ${sitLbl(r)}`+(sgk?(semVendaDias(r)===Infinity?' · sem venda registrada':` · sem venda há ${f0(semVendaDias(r))} dias`):rcTxt&&r._m>0&&(r._c999||r._c!==r._ct)?` · relatório diz ${rcTxt}${r._c999?' (sem cálculo)':rcTxt==='1'?' dia':' dias'}`:'');   // v74: só quando difere
+ const sub=`${GLY[r._k]} ${sitLbl(r)}`;   // v74: só quando difere
  /* —— Resumo —— */
  const neg=r._e<0?(r._t>0?'<span class="ent">▼ negativo</span>':''):'';
- const selos=[r._sist?`<span class="ent e${esc(r._sist)}">${esc(ENT[r._sist]||'Sist. '+r._sist)} · sist. ${esc(r._sist)}</span>`:'',r.giro?`<span class="ent">Giro ${esc(r.giro)}</span>`:'',inPed(r.produto)?PEDBADGE:'',pedTag(r.produto),neg,r._d?'<span class="ent">✓ feito</span>':''].filter(Boolean).join(' ');
+ const selos=[r._sist?`<span class="ent e${esc(r._sist)}">Sist. ${esc(r._sist)} · ${esc(ENT[r._sist]||'')}</span>`:'',r.giro?`<span class="ent">Giro ${esc(r.giro)}${({A:' · rápido',B:' · médio',C:' · lento'})[giroR(r)]||''}</span>`:'',inPed(r.produto)?PEDBADGE:'',pedTag(r.produto),neg,r._d?'<span class="ent">✓ feito</span>':''].filter(Boolean).join(' ');
  const aviso=(t,c,m)=>`<div class="fnote" style="--c:${c}"><b>${t}</b> ${m}</div>`;
  const sS=trReg.saiu[r.produto];
  const alerta=(r._k==='nd'&&r._e>0?aviso('Sem MDV.','var(--mu)','Vende pouco (MDV 0 no relatório) — sem como calcular a cobertura.')
@@ -195,7 +200,7 @@ function openSheet(r){if(!r)return;fichaR=r;const kv=([a,b])=>`<div class="kv"><
  /* v74: explica as duas coberturas numa linha (antes "R:" e "relatório diz" apareciam sem explicação) */
  const dd=t=>t+(t==='1'?' dia':' dias');
 const tP0=r=>transitLoaded&&r._t>0;
- const cobExp=sgk?'':!(r._m>0)?'<div class="fcob"><b>Sem MDV</b>: sem venda média no relatório, não dá para calcular a cobertura</div>':ctTxt==='—'?'':`<div class="fcob"><b>Cobertura ${dd(ctTxt)}</b> = (estoque${tP0(r)?' + trânsito':''}) ÷ MDV${rcTxt?(r._c999?' · o relatório veio <b>999</b> (sem cálculo)':r._c!==r._ct?` · <b>Relatório ${dd(rcTxt)}</b> = só o estoque, pela conta do sistema`:' · igual ao relatório'):''}</div>`;
+ const cobExp=sgk?'':!(r._m>0)?'<div class="fcob"><b>Sem MDV</b>: sem venda média no relatório, não dá para calcular a cobertura</div>':ctTxt==='—'?'':`<div class="fcob"><b>Cobertura ${dd(ctTxt)}</b> = ${tP0(r)?'(estoque + trânsito)':'estoque'} ÷ MDV${rcTxt?(r._c999?' · o relatório veio <b>999</b> (sem cálculo)':r._c!==r._ct?` · <b>Relatório ${dd(rcTxt)}</b> = só o estoque, pela conta do sistema`:' · igual ao relatório'):''}</div>`;
  const eP=Math.max(r._e,0),tP=transitLoaded?Math.max(r._t,0):0;
  const barra=cap>0?(()=>{const pe=Math.min(100,eP/cap*100),pt=Math.min(100-pe,tP/cap*100);
    return `<div class="fbar"><div class="fbar-h"><span>Cadastro do planograma · ${esc(r.altura||'—')}×${esc(r.largura||'—')}×${esc(r.prof||'—')}</span><b class="num">${f0(Math.round((eP+tP)/cap*100))}% do cadastrado</b></div>
@@ -210,7 +215,7 @@ const tP0=r=>transitLoaded&&r._t>0;
    pr&&pr.n?tl('Preço',prcFmt(pr.n),pr.c?'Clube '+prcFmt(pr.c):'sem preço de Clube'):'',
    dmy(r._ue)?(()=>{const hj=new Date();hj.setHours(0,0,0,0);const n=Math.max(0,Math.round((hj-dmy(r._ue))/864e5));return tl('Última entrada',n===0?'hoje':n===1?'há 1 dia':'há '+f0(n)+' dias',esc(r._ue),n>30?'var(--am)':'')})():cap>0?tl('Cadastrado',ebx>1?f0(Math.floor(cap/ebx))+' cx':f0(cap)+' un',`${esc(r.altura)}×${esc(r.largura)}×${esc(r.prof)} = ${f0(cap)} un`):r._np?tl('Planograma','fora','sem cadastro'):''].filter(Boolean).join('');
  const resumo=`${selos?`<div class="fsel">${selos}</div>`:''}${alerta}${cobExp}${barra}
-   <div class="fbig"><div class="ft"><small>Estoque</small><b class="num"${r._e<0?' style="color:var(--cr)"':''}>${f0(r._e)}</b><i>un${ebx>1&&r._e>=0?(r._e<ebx?` · menos de 1 cx de ${f0(ebx)}`:` · ${f0(Math.floor(r._e/ebx))} cx de ${f0(ebx)}`):''}</i></div><div class="ft"><small>MDV</small><b class="num">${r._m?f1(r._m):'—'}</b><i>${r._m?'un por dia':'sem MDV no relatório'}</i></div></div>
+   <div class="fbig"><div class="ft"><small>Estoque</small><b class="num"${r._e<0?' style="color:var(--cr)"':''}>${f0(r._e)}</b><i>un${ebx>1&&r._e>=0?(r._e<ebx?` · menos de 1 cx de ${f0(ebx)}`:` · ${f0(Math.floor(r._e/ebx))} cx de ${f0(ebx)}`):''}</i></div><div class="ft"><small>MDV</small>${r._m?`<b class="num">${f1(r._m)}</b><i>un por dia</i>`:estoqueLoaded&&estoqueMap[r.produto]?'<b class="fsm">sem MDV</b><i>0 no relatório</i>':'<b class="num">—</b><i>não veio no relatório</i>'}</div></div>
    ${peq?`<div class="fpeq">${peq}</div>`:''}${pr&&pr.promo?`<div class="ln fpromo">Promoção Clube: ${esc(pr.promo)}</div>`:''}<button type="button" class="lnk f-aj" data-aj="num">Como ler esta ficha</button>`;
  /* —— Movimento —— */
  const hojeD=new Date();hojeD.setHours(0,0,0,0);const refHoje=Math.abs(ref-hojeD)<864e5/2;
@@ -220,8 +225,8 @@ const tP0=r=>transitLoaded&&r._t>0;
    if(x0.rcd){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(x0.rcd);if(m)nos.push([new Date(+m[1],+m[2]-1,+m[3]),'Rupt. CD confirmada','var(--cr)',1])}
    nos.sort((a,b)=>a[0]-b[0]);while(nos.length>3)nos.shift();
    nos.push([ref,refHoje?'hoje':'relatório','var(--f7-theme-color)',1]);
-   if(soE!==null&&!sgk){nos.push([mais_(soE),tP>0?'só o estoque acaba':'estoque acaba',soE<7?'var(--cr)':'var(--mu)',0]);
-     if(tP>0&&r._ct!==null&&r._ct<=999&&Math.floor(r._ct)>soE)nos.push([mais_(Math.floor(r._ct)),'com o trânsito','var(--crit)',0])}}
+   if(soE!==null&&!sgk){nos.push([mais_(soE),'fim do estoque',soE<7?'var(--cr)':'var(--mu)',0]);
+     if(tP>0&&r._ct!==null&&r._ct<=999&&Math.floor(r._ct)>soE)nos.push([mais_(Math.floor(r._ct)),'fim c/ trânsito','var(--crit)',0])}}
  const linha=`<div class="ftl"><small>Linha do tempo</small><div class="ftl-r">${nos.map(([d,t,c,f])=>`<div class="ftl-n"><i style="border-color:${c};${f?'background:'+c:''}"></i><b class="num">${dm(d)}</b><span>${t}</span></div>`).join('')}</div></div>`;
  const mov=[transitLoaded?['Em trânsito',tP>0?`${f0(tP)} un${cx(tP)}`:'nada a caminho']:null,
    trDias(r)>=0?['Em trânsito desde',`${isoBr(trDesde(r))} · ${trDiasTxt(trDias(r))}${trDias(r)>=TR_ATRASO?' · <b style="color:var(--am)">atrasado</b>':''}${(p=>p?` · <b>parcial</b>: chegaram ${f0(p.ch)} de ${f0(p.de)}, faltam ${f0(p.falta)}`:'')(trParcial(r))}`]:null,   // v88
@@ -232,7 +237,7 @@ const tP0=r=>transitLoaded&&r._t>0;
  /* —— Cadastro —— */
  const cad=[['Código · EAN',esc(r.produto)+(r.automacao?' · '+esc(r.automacao):'')],['Categoria',esc(String(r.categoria||'Sem categoria').split('->').join(' › '))],
    r._np?['Planograma','Fora do planograma']:['Planograma (cadastro)',`${esc(r.altura||'—')} × ${esc(r.largura||'—')} × ${esc(r.prof||'—')} = ${esc(r.total||f0(cap))} un`],
-   r._np?null:['Cob.Plan',r.cobplan?esc(r.cobplan)+' dias':'—'],['Embalagem · Giro',`caixa com ${f0(ebx)} · ${esc(r.giro||'—')}`],r.corredor&&r.corredor!=='0'?['Corredor',esc(r.corredor)]:null,
+   r._np?null:['Cob. do planograma',r.cobplan?esc(r.cobplan)+' dias':'—'],['Embalagem',`caixa com ${f0(ebx)}`],['Giro',r.giro?esc(r.giro)+(({A:' · rápido',B:' · médio',C:' · lento'})[giroR(r)]||''):'—'],r.corredor&&r.corredor!=='0'?['Corredor',esc(r.corredor)]:null,
    ['Fornecedor',fgKey(r)?`<button type="button" class="kv-lnk" data-fg="${esc(r._fk)}" aria-label="Ver todos os itens de ${esc(fgTit(fgMini(r)))}">${esc(fornTxt(r))} ›</button>`:esc(fornTxt(r))],pr&&(pr.n||pr.promo)?['Preço',precoHtml(r)]:null].filter(Boolean);
  const TABS=[['res','Resumo',resumo],['mov','Movimento',linha+mov.map(kv).join('')],['cad','Cadastro',cad.map(kv).join('')],['hist','Histórico','']];   // v77: Histórico só carrega ao tocar
  const rcdBtn=(isCD(r)&&!(transitLoaded&&r._t>0))||x0.rcd,   // v83: só Sist. 1 sem trânsito (decisão do Lohan); já confirmado continua podendo desconfirmar
@@ -242,10 +247,9 @@ const tP0=r=>transitLoaded&&r._t>0;
    <button class="shx" id="sh-x" type="button" aria-label="Fechar">✕</button></div>
  <div class="ftabs" role="tablist">${TABS.map(([k,t],i)=>`<button type="button" role="tab" id="ft-${k}" data-ft="${k}" aria-selected="${i===0}" aria-controls="fp-${k}" class="${i===0?'on':''}">${t}</button>`).join('')}</div>
  <div class="shb page-content">${TABS.map(([k,,h],i)=>`<div class="fpane" role="tabpanel" id="fp-${k}" aria-labelledby="ft-${k}"${i?' hidden':''}>${h}</div>`).join('')}</div>
- <div class="shf"><button class="button button-fill button-large" id="sh-ped" type="button">${inPed(r.produto)?'🛒 Remover do pedido':'🛒 Adicionar ao pedido'}</button>
-  <div class="shu"><span>Urgência</span><div class="fs-seg shu-seg">${[['a','🔥 Urgente'],['','Normal'],['b','⬇ Baixa']].map(([v,l])=>`<button type="button" data-u="${v}" class="${(x0.u||'')===v?'on':''}">${l}</button>`).join('')}</div></div>
-  ${rcdBtn&&rcdVelho?`<div class="grid grid-cols-2 grid-gap"><button class="button button-tonal button-large shr on" id="sh-rcd" type="button">↩ Desconfirmar</button><button class="button button-tonal button-large" id="sh-rcd2" type="button" title="Marcado há ${rcdDias(x0)} dia(s). Conferi hoje: o CD continua sem">⛔ Continua sem (${rcdDias(x0)}d)</button></div>`:''}
-  <div class="grid grid-cols-${rcdBtn&&!rcdVelho?3:2} grid-gap sh3">${rcdBtn&&!rcdVelho?`<button class="button button-tonal button-large shr${x0.rcd?' on':''}" id="sh-rcd" type="button">${x0.rcd?'↩ Desconfirmar':'⛔ Confirmar CD'}</button>`:''}<button class="button button-tonal button-large" id="sh-dep" type="button">${depMap[r.produto]?'↩ Depósito':'🔎 Depósito'}</button><button class="button button-tonal button-large" id="sh-done" type="button" title="Marca o produto como feito — vale para a aba Produtos e para o Pedido.">${r._d?'↩ Desfazer feito':'✓ Feito'}</button></div></div>`;
+ <div class="shf shf2"><div class="shf-r1${inPed(r.produto)?' in':''}"><button class="button ${inPed(r.produto)?'button-tonal':'button-fill'} button-large" id="sh-ped" type="button">${inPed(r.produto)?'🗑 Tirar do pedido':'🛒 Adicionar ao pedido'}</button>${inPed(r.produto)?[['a','🔥 Urgente'],['b','⬇ Baixa']].map(([v,l])=>`<button type="button" class="button button-tonal button-large shu-t${x0.u===v?' on':''}" data-u="${x0.u===v?'':v}" aria-pressed="${x0.u===v}">${l}</button>`).join(''):'<button type="button" class="button button-tonal button-large shu-t" data-u="a" title="Adiciona ao pedido já como urgente">🔥 Urgente</button>'}</div>
+  ${rcdBtn&&rcdVelho?`<div class="grid grid-cols-2 grid-gap"><button class="button button-tonal button-large shr on" id="sh-rcd" type="button">↩ Desconfirmar</button><button class="button button-tonal button-large" id="sh-rcd2" type="button" title="Confirmada há ${pl(rcdDias(x0),'dia')}. Conferi hoje: o CD continua sem">⛔ Reconfirmar (${rcdDias(x0)}d)</button></div>`:''}
+  <div class="grid grid-cols-${rcdBtn&&!rcdVelho?3:2} grid-gap sh3">${rcdBtn&&!rcdVelho?`<button class="button button-tonal button-large shr${x0.rcd?' on':''}" id="sh-rcd" type="button" aria-label="${x0.rcd?'Desfazer Ruptura CD confirmada':'Confirmar Ruptura CD: o CD está sem o produto'}" title="${x0.rcd?'Desfazer Ruptura CD confirmada':'Confirmar Ruptura CD: o CD está sem o produto'}">${x0.rcd?'↩ Rupt. CD':'⛔ Rupt. CD'}</button>`:''}<button class="button button-tonal button-large" id="sh-dep" type="button">${depMap[r.produto]?'↩ Depósito':'🔎 Depósito'}</button><button class="button button-tonal button-large" id="sh-done" type="button" title="Marca o produto como feito — vale para a aba Produtos e para o Pedido.">${r._d?'↩ Feito':'✓ Feito'}</button></div></div>`;
  document.querySelectorAll('#sheetc [data-ft]').forEach(b=>b.onclick=()=>{const k=b.dataset.ft;
    document.querySelectorAll('#sheetc [data-ft]').forEach(o=>{const on=o===b;o.classList.toggle('on',on);o.setAttribute('aria-selected',on)});
    document.querySelectorAll('#sheetc .fpane').forEach(p=>p.hidden=p.id!=='fp-'+k);document.querySelector('#sheetc .shb').scrollTop=0;if(k==='hist')histAba(r)});
@@ -258,10 +262,10 @@ const tP0=r=>transitLoaded&&r._t>0;
  document.querySelectorAll('#sheetc [data-u]').forEach(b=>b.onclick=()=>{const u=b.dataset.u,novo=!inPed(r.produto)&&u;setUrg(r,u);
    toast(u?`${URG[u].t}${novo?' · adicionado ao pedido':''}`:'Urgência normal');closeSheet();aba()});
  if($('sh-trok'))$('sh-trok').onclick=()=>{delete trReg.saiu[r.produto];trDirty=true;trSalva();if(typeof trEnvia==='function')trEnvia();toast('Conferido — aviso removido');closeSheet();aba()};
- if($('sh-rcd2'))$('sh-rcd2').onclick=()=>{const x=pedItem(r.produto);if(x){x.rcd=today();savePed()}toast('⛔ Ruptura CD confirmada de novo — conferido hoje');closeSheet();aba()};
+ if($('sh-rcd2'))$('sh-rcd2').onclick=()=>{const x=pedItem(r.produto);if(x){x.rcd=today();savePed()}toast('⛔ Ruptura CD reconfirmada hoje');closeSheet();aba()};
  if($('sh-rcd'))$('sh-rcd').onclick=()=>{const v=!(pedItem(r.produto)||{}).rcd,novo=v&&!inPed(r.produto);setRcd(r,v);
-   toast(v?`⛔ Ruptura CD confirmada${novo?' · entrou no pedido':''} — sai de "Para pedir"`:'Ruptura CD desconfirmada');closeSheet();aba()};
- $('sh-dep').onclick=()=>{const v=!depMap[r.produto];setDep(r.produto,v);toast(v?'🔎 Procurar no depósito':'Saiu de "Procurar no depósito"');closeSheet()};
+   toast(v?`⛔ Ruptura CD confirmada${novo?' · foi para o pedido':''}`:'Ruptura CD desfeita');closeSheet();aba()};
+ $('sh-dep').onclick=()=>{const v=!depMap[r.produto];setDep(r.produto,v);toast(v?'🔎 Marcado para o depósito':'Desmarcado do depósito');closeSheet()};
  /* v58: "Marcar feito" e "Concluir no pedido" viraram UM botão — marca feito e, se o item está no pedido, conclui lá também (e desfaz os dois juntos) */
  $('sh-done').onclick=()=>{const marking=!r._d;setFeito(r.produto,marking);if(marking)copyEAN(r.automacao||r.produto,'✓ Feito');else toast('↩ Reaberto');closeSheet();aba()}}   // ✓ Marcar feito: fica na aba em que estava (antes ia sempre para Produtos)
 

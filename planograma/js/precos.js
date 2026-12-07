@@ -62,10 +62,10 @@ function precoHtml(r){const x=precoDe(r);if(!x)return'';
   return(x.n?prcFmt(x.n):'—')+(x.c?` · Clube ${prcFmt(x.c)}`:'')+(x.promo?`<small class="kvs">Promoção Clube: ${esc(x.promo)}</small>`:'')}
 
 function prcStatus(){const el=$('d-preco');if(!el)return;const p=PRC.p,c=PRC.c;
-  if(!p&&!c){el.textContent='Não carregado · opcional: PRODUTO.TXT e Preços do Clube';return}
+  if(!p&&!c){el.textContent='Não carregado · PRODUTO.TXT e Preços do Clube';return}
   const pend=x=>x&&x.dirty?' · <span style="color:var(--am)">⏳ falta enviar</span>':'';
-  el.innerHTML=(p?`<b>✓ Preços</b> · ${f0(Object.keys(p.map).length)} itens · ${esc(p.savedAt||'')}${pend(p)}`:'Preços (PRODUTO.TXT): não carregado')+'<br>'
-    +(c?`<b>✓ Clube Condor</b> · ${f0(Object.keys(c.map).length)} itens${c.meta&&c.meta.date?' · '+esc(c.meta.date.slice(0,5))+(c.meta.hora?' '+esc(c.meta.hora.slice(0,5)):''):''}${pend(c)}`:'Clube Condor: não carregado')}
+  el.innerHTML=(p?`<b>✓ ${esc(String(p.savedAt||'').slice(0,5))}</b> · ${f0(Object.keys(p.map).length)} preços · ${esc(p.name||'PRODUTO.TXT')}${pend(p)}`:'PRODUTO.TXT: não carregado')+'<br>'
+    +(c?`<b>✓ Clube Condor</b> · ${f0(Object.keys(c.map).length)} itens${c.meta&&c.meta.date?' · '+esc(c.meta.date.slice(0,5))+(c.meta.hora?' '+esc(c.meta.hora.slice(0,5)):''):''}${pend(c)}`:'Clube: não carregado')}
 const prcSave=k=>{if(idb&&PRC[k])idbSave({id:'preco_'+k,...PRC[k]}).catch(()=>{})};
 async function prcRestaura(){for(const k of['p','c'])try{const r=await idbGet('preco_'+k);if(r&&r.map){const{id,...resto}=r;PRC[k]=resto}}catch{}prcStatus()}
 

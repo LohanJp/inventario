@@ -28,7 +28,7 @@ $('f-plano').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value=
      Com a lista da nuvem em mãos apaga já; senão deixa pendente (⏳) e a próxima sincronização apaga em vez de baixar. */
   else if(novoDia&&typeof cloudWriteDone==='function'){if(cloudDone.size)cloudWriteDone();else{setPend('done',true);if(navigator.onLine)liveRefresh()}}
   const nPc=novoDia?pedLimpaConcl():0;   // dia novo: os concluídos do Pedido também saem (vai para a nuvem pelo savePed)
-  busy(false);toast(f0(p.records.length)+' produtos carregados'+(had?' · concluídos zerados':'')+(nPc?` · ${nPc} concluído${nPc>1?'s':''} do pedido limpo${nPc>1?'s':''}`:'')+warnTxt())},'latin1')};
+  busy(false);toast(f0(p.records.length)+' produtos carregados'+(had||nPc?' · feitos de ontem limpos':'')+warnTxt())},'latin1')};
 $('f-trans').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value='';busy(true,'Lendo trânsito…');
  readFile(f,async t=>{if(!/Qt\.Transito/i.test(t.slice(0,6000))){busy(false);return toast('Este arquivo não é o relatório de Trânsito — nada foi trocado')}   // relatório no lugar errado estragava os números em silêncio
   const tm=parseTransitFile(t);if(!Object.keys(tm).length){busy(false);return toast('Nenhum produto lido no Trânsito — confira o arquivo')}
@@ -74,7 +74,7 @@ async function carregaVarios(fs,auto){
      · 1ª vez com quantidade no Trânsito → guarda a data daquele relatório (reg)
      · continua aparecendo (mesmo com outra quantidade: entrega parcial, pedido novo) → mantém a data MAIS ANTIGA
      · sumiu do Trânsito → sai do registro e vai para "saiu" por TR_SAIU_DIAS dias, para conferir se ENTROU NO ESTOQUE
-   Normal: chega em 2–3 dias → com TR_ATRASO dias ou mais é "atrasado" (Para fazer hoje).
+   Normal: chega em 2–3 dias → com TR_ATRASO dias ou mais é "atrasado" (selo ⏳ do cartão e da ficha).
    trReg = {reg:{produto:{d:'aaaa-mm-dd',q:qtd,e:estoque da última vez}}, saiu:{produto:{d:dia que saiu,desde,q,e}}, last:data do último relatório lido}
    Guardado no aparelho e na nuvem (/trreg), para os aparelhos mostrarem a mesma data. Não entra em nenhum cálculo. */
 const LSTR='planograma_trreg';   // TR_ATRASO e TR_SAIU_DIAS ficam no base.js (o telas.js usa ao carregar)
@@ -93,7 +93,7 @@ function trSumiu(r){const s=trReg.saiu[r.produto];if(!s||(transitLoaded&&r._t>0)
   const ue=isoDmy(r._ue);if(ue&&ue>=s.desde)return false;
   if(typeof s.e==='number'&&r._e>s.e)return false;
   const ref=isoDmy((estoqueMeta&&estoqueMeta.date)||currentMeta.date);return !(ref&&ref<s.d)}
-const trDiasTxt=n=>n<=0?'hoje':n===1?'1 dia':n+' dias';
+const trDiasTxt=n=>n<=0?'hoje':n===1?'há 1 dia':'há '+n+' dias';
 /* roda a cada relatório de Trânsito carregado por arquivo */
 /* ═══ v88 TRÂNSITO EM LOTES (regra do Lohan) ═══ só a quantidade em trânsito + a entrada registrada, sem venda estimada:
    · o trânsito BAIXOU → a diferença chegou: sai do lote mais antigo até ele zerar, depois do seguinte (entrega parcial fica no lote antigo)
@@ -131,6 +131,7 @@ function renderFresh(){if(abrindo)return;   // v72: durante a abertura o subtít
   const base=String(currentMeta.date||'').trim();let warn=false;
   const item=(nome,ok,m)=>{if(!ok)return `<span class="off">${nome} —</span>`;const dt=m&&m.date?String(m.date):'',diff=dt&&base&&dt!==base;if(diff)warn=true;
     return `<span${diff?' class="diff"':''} title="${m&&m.hora?esc(dt+' '+m.hora):''}">${nome} ${dt?esc(dt.slice(0,5)):'✓'}</span>`};   // datas podem vir da nuvem: sempre escapadas
+  if(planoRecs.length&&estoqueLoaded&&transitLoaded&&[estoqueMeta,transitMeta].every(m=>m&&m.date&&String(m.date).trim()===base)){el.textContent='Relatórios de '+base.slice(0,5);F_.classList.remove('warn');F_.title='Planograma, Cobertura e Trânsito do mesmo dia';renderDtBan();if(typeof renderCadBan==='function'){cadConfere();renderCadBan()}return}
   const curto=NARROW.matches;                                                   // tela estreita: nomes curtos para as 3 datas caberem
   el.innerHTML=[item('Plano',planoRecs.length>0,currentMeta),item(curto?'Cob.':'Cobertura',estoqueLoaded,estoqueMeta),item(curto?'Tr.':'Trânsito',transitLoaded,transitMeta)].join(' · ')+(warn?' ⚠':'');
   F_.classList.toggle('warn',warn);F_.title=warn?'Os relatórios são de dias diferentes — confira antes de pedir':'';
@@ -157,10 +158,10 @@ $('dtban').onclick=async e=>{if(!e.target.closest('#dt-tr'))return;
 $('theme-seg').onclick=e=>{const b=e.target.closest('button');if(b)applyTheme(b.dataset.t)};
 let _th='auto';try{_th=localStorage.getItem('planograma_theme')||'auto'}catch{}applyTheme(_th);
 function renderData(){renderFresh();if(typeof mostraVersao==='function')mostraVersao();const n=planoRecs.length;
- $('d-plano').innerHTML=n?`<b>${esc(savedInfo?.name||'')}</b><br>${f0(n)} produtos · ${esc(currentMeta.date||'')} · salvo em ${esc(savedInfo?.savedAt||'')}`:'Nenhum relatório carregado';
+ $('d-plano').innerHTML=n?`<b>✓ ${esc(String(currentMeta.date||'').slice(0,5))}</b> · ${f0(n)} produtos · ${esc(savedInfo?.name||'')}`:'Não carregado';
  prcStatus();
- $('d-trans').innerHTML=transitLoaded?`<b>✓ Carregado</b> · ${f0(Object.keys(transitMap).length)} itens`:'Não carregado';cloudInfo()}
-$('b-clear').onclick=()=>{if(confirm('Zerar todos os itens concluídos?')){lsClear();derive();toast('Concluídos zerados')}};
+ $('d-trans').innerHTML=transitLoaded?`<b>✓ ${esc(String(transitMeta&&transitMeta.date||'').slice(0,5)||'Carregado')}</b> · ${pl(Object.keys(transitMap).length,'item','itens')}`:'Não carregado';cloudInfo()}
+$('b-clear').onclick=()=>{if(confirm('Limpar todos os feitos? Os itens voltam a ficar pendentes.')){lsClear();derive();toast('Feitos limpos')}};
 
 /* BACKUP .json / CSV (mesmo formato do app principal)
    version 2: inclui também a Cobertura (MDV, cobertura, sistemática) e as datas do Trânsito — antes o backup voltava sem MDV/sugestão */
@@ -210,16 +211,16 @@ async function importBackup(text,fname){try{let b=JSON.parse(text);if(b&&b.app==
  if(b.estoque&&b.estoque.map&&typeof b.estoque.map==='object'){                 // Cobertura vem junto (backup version 2)
    estoqueMap=b.estoque.map;estoqueLoaded=true;estoqueMeta=b.estoque.meta||null;
    if(idb)idbSave({id:'estoque',map:estoqueMap,meta:estoqueMeta,name:'backup '+fname,savedAt:new Date().toLocaleString('pt-BR')}).catch(()=>{});
-   $('cob-status').innerHTML=`<b>✓ ${esc(fname)}</b> · ${f0(Object.keys(estoqueMap).length)} produtos · do backup`}
+   $('cob-status').innerHTML=cobStatusTxt(fname)}
  if(b.trreg&&b.trreg.reg&&(b.trreg.last||'')>=(trReg.last||'')){trReg={reg:b.trreg.reg||{},saiu:b.trreg.saiu||{},last:b.trreg.last||''};trDirty=true;trSalva()}   // datas do trânsito vêm junto no backup
  if(b.precos&&typeof b.precos==='object'){for(const k of['p','c']){const x=b.precos[k];if(x&&x.map&&typeof x.map==='object'){PRC[k]={...x,at:0,dirty:true};prcSave(k)}}prcStatus()}   // Preços vêm junto no backup
  await loadRecords(b.records,meta,b.name||fname,b.transit||null,true);
  try{localStorage.setItem(lsKeyFor(meta.filial||'',meta.date||''),JSON.stringify(b.done||[]));lsLoad();cloudWriteDone();derive();if(Array.isArray(b.pedido)){pedido=b.pedido;savePed()}if(Array.isArray(b.dep)){depMap={};b.dep.forEach(k=>{if(k)depMap[k]=true});saveDep()}renderHome()}catch{}
  let nax=0;try{nax=await restauraAnexos(b.anexos);if(nax){derive();renderHome()}}catch{}
- busy(false);toast(f0(b.records.length)+' produtos importados'+(b.estoque?' · com Cobertura':'')+(nax?` · ${nax} anexo${nax>1?'s':''} (Panfleto/Lâmina/Oferta)`:''));return true}catch{busy(false);toast('Arquivo .json inválido');return false}}
-$('b-json').onclick=()=>{if(!allRecords.length)return toast('Nada para exportar');const s=((currentMeta.filial||'')+'_'+(currentMeta.date||'')).replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_|_$/g,'');
+ busy(false);toast(f0(b.records.length)+' produtos importados'+(b.estoque?' · com Cobertura':'')+(nax?` · ${nax} anexo${nax>1?'s':''} (Panfleto/Lâmina/Oferta)`:''));return true}catch{busy(false);toast('Este .json não é um backup do app');return false}}
+$('b-json').onclick=()=>{if(!allRecords.length)return toast('Carregue o planograma antes de exportar');const s=((currentMeta.filial||'')+'_'+(currentMeta.date||'')).replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_|_$/g,'');
  downloadBlob(new Blob([JSON.stringify(buildBackup())],{type:'application/json;charset=utf-8'}),`planograma_${s||'dados'}.json`)};
-$('b-csv').onclick=()=>{if(!allRecords.length)return toast('Nada para exportar');const H=['Produto','EAN','Descrição','Categoria','Corredor','Estoque','Trânsito','MDV','Cob.Plan','Cobertura','Cob. total','Situação','Entrega','Últ. entrada','Últ. venda','Feito'];
+$('b-csv').onclick=()=>{if(!allRecords.length)return toast('Carregue o planograma antes de exportar');const H=['Produto','EAN','Descrição','Categoria','Corredor','Estoque','Trânsito','MDV','Cob.Plan','Cobertura','Cob. total','Situação','Entrega','Últ. entrada','Últ. venda','Feito'];
  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const rows=allRecords.map(r=>[r.produto,r.automacao,r.descricao,r.categoria,r.corredor,r._e,r._t,r._m?r._m.toFixed(2).replace('.',','):'',r.cobplan,r._c===null?'':r._c,r._ct===null?'':r._ct,sitLbl(r),ENT[r._sist]||'',r._ue,r._uv,r._d?'sim':'']);
  downloadBlob(new Blob(['﻿'+[H,...rows].map(r=>r.map(q).join(';')).join('\n')],{type:'text/csv;charset=utf-8'}),'planograma.csv')};
 
@@ -240,7 +241,7 @@ async function scanStart(cb){
       try{const r=await det.detect(v);if(r.length&&r[0].rawValue){const code=r[0].rawValue;navigator.vibrate&&navigator.vibrate(60);scanStop(true);cb(code);if(!$('sheet').classList.contains('on'))popOv();return}}catch{}
       scanT=setTimeout(loop,250)};
     loop();
-  }catch(e){scanStop(true);toast(e&&e.name==='NotAllowedError'?'Permita o uso da câmera no navegador':'Não foi possível abrir a câmera')}
+  }catch(e){scanStop(true);toast(e&&e.name==='NotAllowedError'?'Permita o uso da câmera no navegador':'Não consegui abrir a câmera')}
 }
 function scanStop(noHist){
   clearTimeout(scanT);clearTimeout(scanKill);

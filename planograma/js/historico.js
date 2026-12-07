@@ -85,17 +85,17 @@ function histDiag(S,r){
   if(A.length<5||B.length<5)return{...out,c:'dem',t:'Poucos dias confiáveis',d:'Faltam dias com estoque e venda calculada para apontar uma causa. Tente um período maior.'};
   const ab=`${f1(a)} → ${f1(b)} por dia`,delta=a?(b-a)/a:1;
   if(ruptB>=2){const perd=Math.round(ruptB*Math.max(a,b));   // v84: as un. perdidas são dos MESMOS dias citados na frase
-    if(delta>-0.15)return{...out,c:'rup',t:'Faltou estoque',d:`Ficou zerado em ${ruptB} dia${ruptB>1?'s':''} dos últimos ${S.length-Math.floor(S.length/2)} dias. Nos dias com estoque a venda seguiu em ~${f1(b)} por dia${perd?` — ≈${f0(perd)} un. deixaram de ser vendidas`:''}.`,
+    if(delta>-0.15)return{...out,c:'rup',t:'Faltou estoque',d:`Ficou zerado em ${ruptB} dia${ruptB>1?'s':''} dos últimos ${S.length-Math.floor(S.length/2)} dias. Nos dias com estoque a venda estimada seguiu em ~${f1(b)} por dia${perd?` — ≈${f0(perd)} un. deixaram de ser vendidas`:''}.`,
       act:'O MDV do sistema caiu por causa da falta, não da procura: peça antes de zerar.'};
-    return{...out,c:'rup',t:'Faltou estoque e a venda caiu',d:`Ficou zerado em ${ruptB} dia${ruptB>1?'s':''}, e mesmo nos dias com estoque a venda caiu: ${ab}.`,act:'Peça antes de zerar e confira se o produto está na gôndola.'}}
+    return{...out,c:'rup',t:'Faltou estoque e a venda caiu',d:`Ficou zerado em ${ruptB} dia${ruptB>1?'s':''}, e mesmo nos dias com estoque a venda estimada caiu: ${ab}.`,act:'Peça antes de zerar e confira se o produto está na gôndola.'}}
   if(delta>-0.15){const t=delta>0.15?'A venda subiu':'Venda estável';
     return{...out,c:'ok',t,d:`Venda estimada ${ab}${ruptA>=2&&delta>0.15?' (na 1ª metade faltou estoque)':''}.`}}
   const pA=S.filter(x=>x.d<meio&&x.pn).map(x=>x.pn),pB=S.filter(x=>x.d>=meio&&x.pn).map(x=>x.pn),ma=med(pA),mb=med(pB);
   if(ma&&mb>ma*1.05&&pB.filter(v=>v>ma*1.05).length>=3){const q=S.find(x=>x.d>=ini&&x.pn>ma*1.05);
-    return{...out,c:'pre',t:'Provável causa: o preço subiu',d:`O preço passou de ${prcFmt(ma)} para ${prcFmt(mb)}${q?' em '+hDl(q.d):''} e a venda caiu: ${ab}.`,act:'Confira o preço com o comercial.'+segura}}
+    return{...out,c:'pre',t:'Provável causa: o preço subiu',d:`O preço passou de ${prcFmt(ma)} para ${prcFmt(mb)}${q?' em '+hDl(q.d):''} e a venda estimada caiu: ${ab}.`,act:'Confira o preço com o comercial.'+segura}}
   const clA=S.filter(x=>x.d<meio&&x.pc>0).length,clB=S.filter(x=>x.d>=meio&&x.pc>0).length;
-  if(clA>=3&&!clB)return{...out,c:'pre',t:'Provável causa: acabou o preço clube',d:`O item saiu do preço clube e a venda caiu: ${ab}.`,act:segura.trim()||''};
-  return{...out,c:'dem',t:'A venda caiu sem faltar estoque',d:`Não faltou estoque no sistema e o preço não subiu, mas a venda caiu: ${ab}.`,act:'Confira se o produto está na gôndola (estoque no sistema que não está exposto).'+segura}}
+  if(clA>=3&&!clB)return{...out,c:'pre',t:'Provável causa: acabou o preço clube',d:`O item saiu do preço clube e a venda estimada caiu: ${ab}.`,act:segura.trim()||''};
+  return{...out,c:'dem',t:'A venda caiu sem faltar estoque',d:`Não faltou estoque no sistema e o preço não subiu, mas a venda estimada caiu: ${ab}.`,act:'Confira se o produto está na gôndola (estoque no sistema que não está exposto).'+segura}}
 
 /* ═══ ABA HISTÓRICO ═══ */
 let hPer=60,hR=null;

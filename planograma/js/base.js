@@ -6,7 +6,12 @@
 const $=id=>document.getElementById(id);
 const num=v=>parseFloat(String(v||'0').replace(/\./g,'').replace(',','.'))||0;
 const NF0=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:0}),NF1=new Intl.NumberFormat('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
-const f0=v=>NF0.format(+v||0),f1=v=>NF1.format(+v||0);   // +v: sempre número (dado vindo da nuvem nunca vira HTML)
+const f0=v=>NF0.format(+v||0),f1=v=>NF1.format(+v||0);
+const pl=(n,s,p)=>f0(n)+' '+(Math.abs(+n||0)===1?s:(p||s+'s'));   // plural: 1 item · 2 itens   // +v: sempre número (dado vindo da nuvem nunca vira HTML)
+/* P17/P18 (v91): data curta "dd/mm hh:mm" (sem ano, vírgula e segundos) — aceita o texto do toLocaleString('pt-BR'), Date ou ms */
+const dtCurta=v=>{const s=typeof v==='number'||v instanceof Date?new Date(v).toLocaleString('pt-BR'):String(v||'');return s.replace(/\/\d{4},?/,'').replace(/(\d\d:\d\d):\d\d/,'$1').trim()};
+/* T21 (v91): status da Cobertura em Dados no mesmo formato dos outros relatórios: "✓ dd/mm · N produtos · arquivo" */
+const cobStatusTxt=nome=>{const d=String(estoqueMeta&&estoqueMeta.date||'').slice(0,5);return `<b>✓${d?' '+esc(d):''}</b> · ${pl(Object.keys(estoqueMap).length,'produto')}${nome?' · '+esc(nome):''}`};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 GLY.rcd='⊘';SLBL.rcd='Ruptura CD';SLBL.rup='Ruptura loja';
 /* v74 (Lohan): "loja" só faz sentido na Sist. 1 (onde existe a Ruptura CD); na 10 e 20 é só "Ruptura" */
@@ -15,8 +20,20 @@ const COLOR={rup:'var(--cr)',rcd:'var(--rcd)',crit:'var(--crit)',aten:'var(--am)
 const LBL={rup:'Rupt. loja',rcd:'Rupt. CD',crit:'Crítico',aten:'Atenção',ok:'OK',nd:'Sem MDV',sg:'Sem giro'};
 /* aviso (toast): máx. 2 linhas (texto inteiro no title); com janela/folha aberta aparece no TOPO, para não cobrir os botões */
 const overlayOn=()=>['sheet','scan','flt-sheet','cat-sheet'].some(i=>{const e=$(i);return !!e&&e.classList.contains('on')})||(()=>{const e=$('pf-ask');return !!e&&!!e.style.display&&e.style.display!=='none'})();   // folhas do F7 marcam aberta com .on
-let tmr;function showToast(html,act,ms){const t=$('toast');t.innerHTML=html;t.title=t.textContent;t.classList.toggle('act',act);t.classList.toggle('top',overlayOn());t.classList.add('on');clearTimeout(tmr);tmr=setTimeout(()=>t.classList.remove('on','act'),ms)}
-function toastUndo(msg,fn){showToast(`<span class="tt">${esc(msg)}</span><button class="tu" id="tu">Desfazer</button>`,true,5000);$('tu').onclick=()=>{fn();$('toast').classList.remove('on','act')}}
+let tmr,tLeft=0,tEnd=0;const tHold=new Set();
+function tFim(){clearTimeout(tmr);tHold.clear();$('toast').classList.remove('on','act')}
+function showToast(html,act,ms){const t=$('toast');t.innerHTML=html;t.title=t.textContent;t.classList.toggle('act',act);t.classList.toggle('top',overlayOn());t.classList.add('on');
+  clearTimeout(tmr);tLeft=ms;tEnd=Date.now()+ms;if(!tHold.size)tmr=setTimeout(tFim,ms)}
+function toastUndo(msg,fn){showToast(`<span class="tt">${esc(msg)}</span><button class="tu" id="tu">Desfazer</button>`,true,5000);$('tu').onclick=()=>{fn();tFim()}}
+/* D16 (v91): o aviso com "Desfazer" não some enquanto o dedo, o mouse ou o foco estiver nele; ao soltar, o tempo volta a contar (mín. 1,5 s) */
+function tPausa(k,on){if(!$('toast').classList.contains('on'))return;
+  if(on){if(!tHold.size){clearTimeout(tmr);tLeft=Math.max(0,tEnd-Date.now())}tHold.add(k)}
+  else if(tHold.delete(k)&&!tHold.size){const ms=Math.max(tLeft,1500);tEnd=Date.now()+ms;tmr=setTimeout(tFim,ms)}}
+{const t=$('toast');
+  t.addEventListener('pointerenter',()=>tPausa('p',true));t.addEventListener('pointerdown',()=>tPausa('p',true));
+  t.addEventListener('pointerleave',()=>tPausa('p',false));t.addEventListener('pointercancel',()=>tPausa('p',false));
+  t.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')tPausa('p',false)});   // toque: soltou o dedo = volta a contar
+  t.addEventListener('focusin',()=>tPausa('f',true));t.addEventListener('focusout',e=>{if(!t.contains(e.relatedTarget))tPausa('f',false)})}
 /* v65: relatórios carregados de ARQUIVO neste aparelho e ainda não enviados para a nuvem (p = planograma, c = cobertura, t = trânsito) → aviso no Resumo */
 const LSRN='planograma_relnovo';let relNovo={};try{relNovo=JSON.parse(localStorage.getItem(LSRN)||'{}')||{}}catch{}
 function setRelNovo(k,v){if(k===null)relNovo={};else if(!!relNovo[k]===v)return;else if(v)relNovo[k]=true;else delete relNovo[k];
@@ -74,7 +91,6 @@ function score(r,T,rel){const h=r._h;let sc=0;
     if(w)sc+=wt*w;else if(!rel)return 0}                                              // modo parcial (rel) aceita palavras faltando
   return sc}
 let currentMeta={},savedInfo=null,F={chip:'all',cat:'',q:'',sort:'prio',ent:'1'},list=[];
-let catSist='1';try{const v=localStorage.getItem('planograma_catsist');if(v==='10'||v==='20')catSist=v}catch{}   // ⚠ declarado aqui no topo: renderCats() roda dentro de renderHome()
 const key=r=>r.automacao||r.produto;
 
 /* (nov/2026, v57) A SUGESTÃO DE QUANTIDADE foi removida do app a pedido: não era usada. Continua existindo só a
@@ -92,13 +108,13 @@ const isCD=r=>!r._sist||r._sist==='1';   // Ruptura CD só vale p/ sistemática 
 const RCD_PCT=0.4;
 const abaixoCD=r=>{const c=r._np?0:capOf(r);return c>0?r._e<RCD_PCT*c:r._e<=0};   // estoque abaixo de 40% do cadastro (sem cadastro: zerado)
 const faltaCD=r=>isCD(r)&&transitLoaded&&!(r._t>0)&&abaixoCD(r);   // v83: sem o relatório de Trânsito não dá para saber se está "sem trânsito" — não vira Ruptura CD
-const cdRisk=r=>r._k==='rcd';   // "falta no CD" = Ruptura CD (o selo, o filtro F/CD, o Pedido e o Para fazer hoje usam este)
+const cdRisk=r=>r._k==='rcd';   // Ruptura CD (o selo, o filtro "Esconder Ruptura CD" e o Pedido usam este)
 let noCD=false;try{noCD=localStorage.getItem('planograma_nocd')==='1'}catch{}
-const addMsg=r=>transitLoaded&&r&&r._t>0?'Adicionado — aguardando chegada do trânsito':r&&cdRisk(r)?'Adicionado — está no grupo ⊘ Ruptura CD do Pedido':'Adicionado ao pedido';
+const addMsg=r=>transitLoaded&&r&&r._t>0?'Adicionado · fica em "Aguardando trânsito"':r&&cdRisk(r)?'Adicionado · fica em "Ruptura CD"':'Adicionado ao pedido';
 const addS=r=>addPed(r);
 /* ═══ TIPO DE ENTREGA + DATAS ═══ Sist 1 = CD · 20 = fornecedor direto · 10 = fornecedor através do CD */
 const ENT={'1':'CD','10':'Forn. via CD','20':'Fornecedor'};
-const entTxt=r=>r._sist?`<b class="ent e${esc(r._sist)}">${esc(ENT[r._sist]||'Sist. '+r._sist)}</b> <small>(sist. ${esc(r._sist)})</small>`:'—';
+const entTxt=r=>r._sist?`<b class="ent e${esc(r._sist)}">${esc(ENT[r._sist]||'Sist. '+r._sist)}</b> <small>(Sist. ${esc(r._sist)})</small>`:'—';
 function dtTxt(s,vazio){const m=/^(\d\d)\/(\d\d)\/(\d\d)$/.exec(s||'');if(!m)return vazio||'—';
   const d=new Date(2000+ +m[3],+m[2]-1,+m[1]),h=new Date();h.setHours(0,0,0,0);const n=Math.round((h-d)/864e5);
   return `${m[1]}/${m[2]}/20${m[3]} · ${n<=0?'hoje':n===1?'ontem':'há '+f0(n)+' dias'}`}

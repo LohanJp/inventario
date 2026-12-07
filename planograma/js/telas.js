@@ -87,6 +87,7 @@ function go(s,fromPop){
    if(s==='home'){pushDepois='';if(tabPushed){tabPushed=false;skipPop=true;history.back()}else if(!skipPop)history.replaceState({s:'home'},'')}
    else if(curTab==='home'){if(skipPop)pushDepois=s;else{history.pushState({s},'');tabPushed=true}}
    else history.replaceState({s},'')}
+ {const g=$('fresh-gear');g.classList.toggle('on',s==='data');if(s==='data')g.setAttribute('aria-current','page');else g.removeAttribute('aria-current')}   // D17: engrenagem acesa em Dados
  curTab=s;renderFresh()}
 let tabJust=false;   // ⚡ o tabShow do F7 roda ANTES deste click: sem a marca, a aba nova era desenhada 2 vezes
 app.on('tabShow',el=>{if(inGo||!el||!el.id)return;const s=el.id.slice(2);if(s!==curTab){tabJust=true;setTimeout(()=>{tabJust=false},0);go(s)}});   // toque na aba de baixo
@@ -109,27 +110,27 @@ let homeEspera=true;   // v90 (Lohan): na abertura o Resumo é o ÚLTIMO a ser d
 function renderHome(){if(abrindo||homeEspera)return;let n=allRecords.length;   // v72: na abertura ficam os esqueletos até os dados chegarem
 renderBan();
  {const f=[!estoqueLoaded&&'Cobertura',!transitLoaded&&'Trânsito'].filter(Boolean),e=$('h-parc');e.hidden=!n||!f.length;   // v83: relatório faltando → avisa que os números são parciais
-  if(n&&f.length)e.textContent=`⚠ Sem o relatório de ${f.join(' e ')}: números parciais${!transitLoaded?' · a Ruptura CD só é calculada com o Trânsito':''}`}
- $('home-dados').hidden=!n;$('h-load').hidden=!!n;$('h-aj').hidden=!!n;                            // sem dados: só o cartão com o botão de carregar (nada de "—" soltos)
- if(!n){$('h-fil').textContent='Nenhum relatório carregado';$('h-sub').textContent='Carregue o relatório de Planograma para ver a situação dos produtos.';$('h-ring').innerHTML='';$('h-health').innerHTML='';$('kpis').innerHTML='';$('cats').innerHTML='';return}
+  if(n&&f.length)e.textContent=`⚠ Falta ${f.join(' e ')}: números parciais${!transitLoaded?' (sem Trânsito não há Ruptura CD)':''}`}
+ $('home-dados').hidden=!n;$('home-cats').hidden=!n;$('kpis-sw').hidden=!n;$('h-load').hidden=!!n;$('h-aj').hidden=!!n;                            // sem dados: só o cartão com o botão de carregar (nada de "—" soltos)
+ if(!n){$('h-fil').textContent='Nenhum relatório carregado';$('h-sub').textContent='Escolha Planograma, Cobertura e Trânsito de uma vez.';$('h-ring').innerHTML='';$('h-health').innerHTML='';$('kpis').innerHTML='';$('cats').innerHTML='';return}
  /* v60: o Resumo NÃO depende de nenhum filtro (antes o "Esconder falta no CD / em trânsito" dos Filtros mudava os números).
     Cada item conta na sua situação (base.js): a Ruptura CD tem número próprio e fica fora de Crítico/Atenção/Saudável. */
  const R=hSist?allRecords.filter(hSistOk):allRecords;n=R.length||1;   // toque no círculo: só a Sistemática 1 (isCD, igual ao filtro "1")
  const c={rup:0,rcd:0,crit:0,aten:0,ok:0,nd:0,sg:0,tr:0,top:0};
  pedSetR0=null;for(const r of R){c[r._k]++;if(r._t>0)c.tr++;if(emRisco(r))c.top++}
  $('h-fil').textContent=(currentMeta.filial||'Filial').replace(/ - Produtos.*/i,'');
- $('h-sub').innerHTML=(hSist?`<b class="s1t">Só Sistemática ${esc(hSist)}</b> · ${f0(R.length)} produtos`:`${esc(currentMeta.date||'')} ${esc(currentMeta.hora||'')} · ${f0(R.length)} produtos`);
+ $('h-sub').innerHTML=(hSist?`<b class="s1t">Sist. ${esc(hSist)}</b> · ${f0(R.length)} produtos`:`${esc(currentMeta.date||'')} ${esc(currentMeta.hora||'')} · ${f0(R.length)} produtos`);
  $('h-ring').classList.toggle('s1',!!hSist);$('h-ring').title=hSist?'Toque para voltar a todos os produtos':'Toque para ver só a Sistemática 1';
  document.querySelectorAll('#kpis-sw button').forEach(b=>{const on=b.dataset.hs===hSist;b.classList.toggle('on',on);b.classList.toggle('button-active',on)});
  $('h-ring').innerHTML=ring(c,n);
  const pc=k=>Math.round(c[k]/n*1000)/10;
- $('h-health').innerHTML=`<span style="--c:var(--cr)">${GLY.rup} ${f1(pc('rup'))}% ${hSist==='1'?'ruptura loja':'ruptura'}</span>${hSist==='10'||hSist==='20'?'':`<span style="--c:var(--rcd)">${GLY.rcd} ${f1(pc('rcd'))}% ruptura CD</span>`}<span style="--c:var(--crit)">${GLY.crit} ${f1(pc('crit'))}% crítico</span>`;
+ $('h-health').innerHTML='';   // D6 (dez/2026): os mesmos % já estão nos cartões logo abaixo
  histGrava();renderHist();
  const K=[['rup',hSist==='1'?'Ruptura loja':'Ruptura',hSist==='1'?'sem estoque na loja, com trânsito a caminho':'estoque zerado ou negativo','var(--cr)'],   // v74: "loja" só na Sist. 1
 ['rcd','Ruptura CD','Sist. 1, sem trânsito e com menos de 40% do cadastro do planograma','var(--rcd)'],['crit','Crítico','cobertura total < 7 dias (sem Ruptura CD)','var(--crit)'],['aten','Atenção','cobertura total de 7 a 14 dias (sem Ruptura CD)','var(--am)'],['ok','Saudável','cobertura total de 15 dias ou mais','var(--ok)'],['sg','Sem giro',`com estoque, MDV 0 e sem venda há mais de ${SG_DIAS} dias`,'var(--sg)'],['nd','Sem MDV','sem MDV para calcular a cobertura','var(--mu)'],['top','Top em risco','Top em risco: giro A ou B (venda rápida/média) em ruptura ou crítico, com venda, sem trânsito e fora do pedido · abre do maior MDV','var(--fire)']];
  if(transitLoaded)K.push(['tr','Em trânsito','itens com entrada a caminho','var(--in)']);   // não é situação: faixa larga embaixo
  const pct=k=>{const v=c[k]/n*100;return v>0&&v<0.1?'&lt;0,1%':f1(v)+'%'};   // % de todos os produtos
- $('kpis').innerHTML=K.filter(k=>!(k[0]==='rcd'&&(hSist==='10'||hSist==='20'))).map(k=>`<button class="kpi${k[0]==='tr'?' kw':''}" data-k="${k[0]}" style="--c:${k[3]}" title="${k[2]}" type="button"><span class="n num">${f0(c[k[0]])}</span><span class="l"><b><span class="kg" aria-hidden="true">${k[0]==='tr'?'⇢':GLY[k[0]]}</span>${k[1]}</b></span><span class="kr"><i class="kb"><u style="width:${Math.max(2,c[k[0]]/n*100).toFixed(1)}%"></u></i><span class="pc num">${pct(k[0])}</span></span></button>`).join('');
+ $('kpis').innerHTML=K.filter(k=>!(k[0]==='rcd'&&(hSist==='10'||hSist==='20'))).map(k=>`<button class="kpi${k[0]==='tr'?' kw':''}" data-k="${k[0]}" style="--c:${k[3]}" title="${k[2]}" type="button"><span class="n num${c[k[0]]?'':' z'}">${f0(c[k[0]])}</span><span class="l"><b><span class="kg" aria-hidden="true">${k[0]==='tr'?'⇢':GLY[k[0]]}</span>${k[1]}</b></span><span class="kr"><i class="kb"><u style="width:${Math.max(2,c[k[0]]/n*100).toFixed(1)}%"></u></i><span class="pc num">${pct(k[0])}</span></span></button>`).join('');
  renderCats()}
 /* v91 (Lohan) — 🔥 MAIS VENDIDOS EM RISCO virou um cartão da "Situação dos produtos": conta os itens de GIRO A ou B (giro rápido/médio) em Ruptura loja ou Crítico,
    com venda (MDV > 0), sem trânsito, fora do pedido e não feitos; tocar abre Produtos com o filtro 🔥, do maior MDV para o menor.
@@ -166,7 +167,7 @@ const fgTit=o=>o?(o.nome||'Fornecedor '+[...o.cod][0]):'Sem fornecedor';
 const fgCod=o=>o&&o.cod.size?'cód. '+[...o.cod].sort().join(', '):'sem código';
 /* v70 (Lohan): sem "modo fornecedor" — tocar no fornecedor põe o nome dele no campo de busca e a lista mostra todos os itens dele,
    de qualquer sistemática (como uma busca: os filtros não escondem nada). Mexer no texto ou tocar no X volta à busca normal. */
-function fgEnter(k){clearTimeout(qT);F.fg=k;F.q='';F.forn='';{const o=fornIdx().get(k);$('q').value=(o&&o.cod.size?[...o.cod].sort().join(', ')+' · ':'')+fgTit(o)}fsugHide();$('q').blur();if(curTab==='prod')renderList(true);else go('prod')}   // v73: com o código, para diferenciar fornecedores de mesmo nome
+function fgEnter(k){clearTimeout(qT);F.fg=k;F.q='';{const o=fornIdx().get(k);$('q').value=(o&&o.cod.size?[...o.cod].sort().join(', ')+' · ':'')+fgTit(o)}fsugHide();$('q').blur();if(curTab==='prod')renderList(true);else go('prod')}   // v73: com o código, para diferenciar fornecedores de mesmo nome
 let fsugL=[],fsugI=-1,fsugAll=false;
 function fsugHide(){const el=$('fsug');fsugI=-1;fsugAll=false;if(el.hidden)return;el.hidden=true;el.innerHTML='';$('q').setAttribute('aria-expanded','false');$('q').removeAttribute('aria-activedescendant')}
 function fsugShow(){const q=$('q');if(F.fg||document.activeElement!==q||!allRecords.length)return fsugHide();
@@ -176,7 +177,7 @@ function fsugShow(){const q=$('q');if(F.fg||document.activeElement!==q||!allReco
  M.sort((a,b)=>b[0]-a[0]||b[1].n-a[1].n||fgTit(a[1]).localeCompare(fgTit(b[1])));
  fsugL=M.slice(0,fsugAll?30:innerWidth>=1000?5:3).map(x=>x[1]);const mais=M.length-fsugL.length;if(fsugI>=fsugL.length)fsugI=-1;
  const el=$('fsug');
- el.innerHTML=fsugL.map((o,i)=>`<div class="fs-o${i===fsugI?' on':''}" role="option" id="fs-o${i}" aria-selected="${i===fsugI}" data-i="${i}" aria-label="Fornecedor ${esc(fgTit(o))}, ${esc(fgCod(o))}, ${f0(o.n)} itens"><span class="fs-ic" aria-hidden="true">🏭</span><span class="fs-t"><b>${esc(fgTit(o))}</b><small>Fornecedor · ${esc(fgCod(o))} · ${f0(o.n)} itens</small></span><span class="fs-go" aria-hidden="true">›</span></div>`).join('')
+ el.innerHTML=fsugL.map((o,i)=>`<div class="fs-o${i===fsugI?' on':''}" role="option" id="fs-o${i}" aria-selected="${i===fsugI}" data-i="${i}" aria-label="Fornecedor ${esc(fgTit(o))}, ${esc(fgCod(o))}, ${pl(o.n,'item','itens')}"><span class="fs-ic" aria-hidden="true">🏭</span><span class="fs-t"><b>${esc(fgTit(o))}</b><small>Fornecedor · ${esc(fgCod(o))} · ${pl(o.n,'item','itens')}</small></span><span class="fs-go" aria-hidden="true">›</span></div>`).join('')
   +(mais>0?`<div class="fs-o fs-mais" role="option" data-mais="1">Mais ${f0(mais)} fornecedor${mais>1?'es':''} com “${esc(q.value.trim())}”</div>`:'');
  if(el.hidden){const f=q.closest('form');el.style.top=(f.offsetTop+f.offsetHeight+4)+'px';el.hidden=false;q.setAttribute('aria-expanded','true')}
  if(fsugI>=0){q.setAttribute('aria-activedescendant','fs-o'+fsugI);const o=$('fs-o'+fsugI);if(o)o.scrollIntoView({block:'nearest'})}else q.removeAttribute('aria-activedescendant')}
@@ -201,28 +202,27 @@ function renderHist(){const el=$('h-hist');if(!el)return;const ks=Object.keys(HI
   const cor=d<-0.05?'var(--ok)':d>0.05?'var(--cr)':'var(--mu)';
   el.innerHTML=`<div class="hist" title="Ruptura por data de planograma (${pts.length} dias guardados)"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true"><polyline points="${xy}" fill="none" stroke="${cor}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>
    <span>Ruptura <b>${f1(b.v)}%</b> · <b style="color:${cor}">${Math.abs(d)<0.05?'igual':(d<0?'▼ ':'▲ ')+f1(Math.abs(d))+' p.p.'}</b> desde ${dd(a.k)}</span></div>`}
-function renderCats(){
-  document.querySelectorAll('#cats-sw button').forEach(b=>{const on=b.dataset.cs===catSist;b.classList.toggle('on',on);b.classList.toggle('button-active',on)});
+function renderCats(){   // D5/D7 (dez/2026): segue a sistemática do topo do Resumo · barra empilhada Ruptura + Crítico
   if(!allRecords.length){$('cats').innerHTML='<div class="empty">—</div>';return}
-  const one=catSist==='1',g={};
-  for(const r of allRecords)if((r._k==='rup'||r._k==='crit')&&(one?isCD(r):r._sist===catSist)){const o=g[r.categoria]||(g[r.categoria]={y:0});o.y++}   // falta no CD fica fora da conta (igual ao resto do Resumo)
-  const rows=Object.entries(g).sort((a,b)=>b[1].y-a[1].y).slice(0,6),mx=Math.max(...rows.map(([,v])=>v.y),1);   // 6 com mais alertas
-  $('cats').innerHTML=rows.length?rows.map(([k,v])=>`<button class="bar" data-c="${esc(k)}" type="button"><span class="r"><span>${esc(short(k))}</span><b class="num"><span style="color:var(--am)">${v.y}</span></b></span><i><u style="width:${v.y/mx*100}%">${v.y?`<s style="flex:${v.y}"></s>`:''}</u></i></button>`).join(''):'<div class="empty">Sem alertas nessa sistemática</div>'}
+  const cs=hSist,g={};
+  for(const r of allRecords)if((r._k==='rup'||r._k==='crit')&&(!cs||(cs==='1'?isCD(r):r._sist===cs))){const o=g[r.categoria]||(g[r.categoria]={y:0,r:0,c:0});o.y++;r._k==='rup'?o.r++:o.c++}
+  const rows=Object.entries(g).sort((a,b)=>b[1].y-a[1].y).slice(0,6),mx=Math.max(...rows.map(([,v])=>v.y),1);
+  $('cats').innerHTML=rows.length?rows.map(([k,v])=>`<button class="bar" data-c="${esc(k)}" type="button" aria-label="${esc(short(k))}: ${v.r} em ruptura e ${v.c} críticos"><span class="r"><span>${esc(short(k))}</span><b class="num"><small class="bk">${v.r} ● · ${v.c} ▲ · </small>${v.y}</b></span><i><u style="width:${v.y/mx*100}%"><s style="flex:${v.r};background:var(--cr)"></s><s style="flex:${v.c};background:var(--crit)"></s></u></i></button>`).join(''):'<div class="empty">Sem alertas nessa sistemática</div>'}
 $('h-load').onclick=()=>$('f-multi').click();                                // Resumo vazio: abre direto o seletor do relatório
-$('cats-sw').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.cs===catSist)return;catSist=b.dataset.cs;try{localStorage.setItem('planograma_catsist',catSist)}catch{};renderCats()};
 $('h-ring').onclick=()=>{if(!allRecords.length)return;setHSist(hSist?'':'1')};
 $('kpis-sw').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.hs===hSist)return;setHSist(b.dataset.hs)};
 $('h-ring').setAttribute('role','button');
 $('kpis').onclick=e=>{const b=e.target.closest('.kpi');if(!b)return;const k=b.dataset.k;F={chip:k==='tr'?'trans':k==='rcd'?'cd':k,cat:'',q:'',sort:k==='crit'||k==='rcd'||k==='top'?'mdv_d':k==='ok'?'nome':'cobt',ent:hSist,src:'kpi'};$('q').value='';go('prod')};   // Crítico abre do maior MDV para o menor   // a lista bate com o número tocado (todas ou só Sist. 1)
-$('cats').onclick=e=>{const b=e.target.closest('.bar');if(!b)return;F={chip:'alert',cat:b.dataset.c,q:'',sort:'cobt',ent:catSist,src:'cat'};$('q').value='';go('prod')};
+$('cats').onclick=e=>{const b=e.target.closest('.bar');if(!b)return;F={chip:'alert',cat:b.dataset.c,q:'',sort:'cobt',ent:hSist,src:'cat'};$('q').value='';go('prod')};
 /* ═══ PRODUTOS ═══ */
 const CHIPS=[['all','Todos'],['cd','Ruptura CD','warn'],['dep','🔎 Depósito'],['alert','Alertas'],['rup','Ruptura loja'],['crit','Crítico'],['aten','Atenção'],['ok','Saudável'],['sg','Sem giro'],['top','Top em risco'],['nd','Sem MDV'],['trans','Em trânsito'],['pend','Pendentes'],['done','Feitos']];
-const CHIP_C={top:'var(--fire)',rup:'var(--cr)',crit:'var(--crit)',aten:'var(--am)',ok:'var(--ok)',sg:'var(--sg)',nd:'var(--mu)',alert:'var(--cr)',cd:'var(--rcd)',trans:'var(--in)',dep:'var(--in)',done:'var(--ok)'};
+const CHIP_C={top:'var(--fire)',rup:'var(--cr)',crit:'var(--crit)',aten:'var(--am)',ok:'var(--ok)',sg:'var(--sg)',nd:'var(--mu)',alert:'var(--cr)',cd:'var(--rcd)',trans:'var(--in)',dep:'var(--dep)',done:'var(--ok)'};   // m4 (v91): Depósito = ardósia (--dep) em todo lugar
 /* 🔎 itens do pedido marcados para procurar no depósito (atualizado a cada renderList) */
 const LSDEP='planograma_dep';let depMap={};try{(JSON.parse(localStorage.getItem(LSDEP)||'[]')||[]).forEach(k=>{if(k)depMap[k]=true})}catch{}   // ⚠ precisa vir ANTES de refreshDep: a Oferta do dia chama refreshDep() na abertura
 let DEP=new Set();function refreshDep(){DEP=new Set(Object.keys(depMap))}
 const FORD=['all','rup','cd','crit','aten','ok','sg','nd','top','trans','alert','pend','done','dep'];
 const FLT_SHORT={dep:'🔎 Depósito',all:'Situação'};
+const FLT_SIT=new Set(['all','rup','cd','crit','aten','ok','sg','nd','top']);   // D14: grupo "Situação" da folha de Filtros (o resto vai para "Lista")
 /* lista virtual do Framework7: só os cartões visíveis existem na tela (9 mil itens sem travar) */
 let vl=null,CH=0;
 /* ⚡ altura fixa: todo cartão de Produtos tem a mesma altura (nome em 2 linhas com "…", 1 linha de código/medidas/selos,
@@ -246,12 +246,12 @@ const T=toks(F.q);
   if(trOn&&!o)sel.options[0].insertAdjacentHTML('afterend','<option value="trd">Mais tempo em trânsito</option>');else if(!trOn&&o)o.remove();
   if(!trOn&&F.sort==='trd')F.sort='prio'}
  $('sort').value=F.sort;
- $('catx').innerHTML=(F.cat?`<button class="catx" data-x="cat" type="button">✕ ${esc(short(F.cat))}</button>`:'')+(F.cob?`<button class="catx" data-x="cob" type="button">✕ ${cobTxt(F.cob)}</button>`:'')+(F.giro?`<button class="catx" data-x="giro" type="button">✕ Giro ${esc(F.giro)}</button>`:'')+(F.capx?`<button class="catx" data-x="capx" type="button">✕ Cadastro &lt; 1 caixa</button>`:'')+(F.cadx?`<button class="catx" data-x="cadx" type="button">✕ Não entraram no cadastro</button>`:'')+(F.todo&&TODO[F.todo]&&!F.forn?`<button class="catx" data-x="todo" type="button">✕ ${TODO[F.todo].t}</button>`:'')+(F.forn?`<button class="catx" data-x="forn" type="button">✕ ${esc((()=>{const r=allRecords.find(x=>fornKey(x)===F.forn);return r?fornNome(r):'Fornecedor '+F.forn})())} · cobertura baixa</button>`:'');
- const fAct=nFiltros()>0;   // v83: contava a Sistemática padrão como filtro   // algum filtro ligado?
- const semCD=r=>catOk(r)&&(F.chip==='dep'||entOk(r))&&cobPass(r,F.cob)&&(!F.d111||is111(r))&&(!F.capx||capMenor(r))&&giroOk(r)&&(!F.cadx||cadNao.has(r.produto))&&(!F.forn||fornKey(r)===F.forn);   // todos os filtros, menos o chip e o F/CD
+ $('catx').innerHTML=(F.chip!=='all'?`<button class="catx sit" data-x="chip" type="button" style="--c:${CHIP_C[F.chip]||'var(--f7-theme-color)'}" aria-label="Tirar o filtro ${esc(FLT_SHORT[F.chip]||(CHIPS.find(c=>c[0]===F.chip)||[])[1]||'')}"><span class="x">✕</span> ${F.chip==='cd'?GLY.rcd:F.chip==='top'?'🔥':GLY[F.chip]||''} ${esc(F.chip==='rup'&&F.ent!=='1'?'Ruptura':F.chip==='top'?'Top em risco':(FLT_SHORT[F.chip]||(CHIPS.find(c=>c[0]===F.chip)||[])[1]||''))}</button>`:'')+((F.ent||'')!==ENT0?`<button class="catx" data-x="ent" type="button"><span class="x">✕</span> ${F.ent?(F.ent==='np'?'Sem plano':'Sist. '+esc(F.ent)):'Todas as sist.'}</button>`:'')+(F.cat?`<button class="catx" data-x="cat" type="button">✕ ${esc(short(F.cat))}</button>`:'')+(F.cob?`<button class="catx" data-x="cob" type="button">✕ ${cobTxt(F.cob)}</button>`:'')+(F.giro?`<button class="catx" data-x="giro" type="button">✕ Giro ${esc(F.giro)}</button>`:'')+(F.capx?`<button class="catx" data-x="capx" type="button">✕ Cadastro &lt; 1 caixa</button>`:'')+(F.cadx?`<button class="catx" data-x="cadx" type="button">✕ Não entraram no cadastro</button>`:'');
+ $('catx').hidden=!$('catx').childElementCount;const fAct=nFiltros()>0;   // v83: contava a Sistemática padrão como filtro   // algum filtro ligado?
+ const semCD=r=>catOk(r)&&(F.chip==='dep'||entOk(r))&&cobPass(r,F.cob)&&(!F.d111||is111(r))&&(!F.capx||capMenor(r))&&giroOk(r)&&(!F.cadx||cadNao.has(r.produto));   // todos os filtros, menos o chip e o "Esconder Ruptura CD"
  const FM=!!F.fg,fo=FM?fornIdx().get(F.fg):null;   // fornIdx() também garante r._fk em todos
 if(FM&&!fo){F.fg='';$('q').value=F.q}   // fornecedor sumiu (relatório novo): volta à busca normal
- const base=F.fg?(r=>r._fk===F.fg):T.length?(()=>true):r=>semCD(r)&&passesChip(r);   // BUSCANDO: os filtros (chip, categoria, sistemática, F/CD) não escondem nada · v69 FORNECEDOR: tudo dele, a busca procura dentro
+ const base=F.fg?(r=>r._fk===F.fg):T.length?(()=>true):r=>semCD(r)&&passesChip(r);   // BUSCANDO: os filtros (chip, categoria, sistemática, Esconder Ruptura CD) não escondem nada · v69 FORNECEDOR: tudo dele, a busca procura dentro
  let rel=false;
  list=allRecords.filter(r=>base(r)&&(!T.length||(r._s=score(r,T))>0));
  if(T.length>1&&!list.length){rel=true;list=allRecords.filter(r=>base(r)&&(r._s=score(r,T,true))>0)}   // nada tem TODAS as palavras → mostra os que têm parte
@@ -268,11 +268,11 @@ if(FM&&!fo){F.fg='';$('q').value=F.q}   // fornecedor sumiu (relatório novo): v
  /* Altura × Largura: sem medidas cadastradas primeiro, depois 1×1, 1×2, 1×3… 2×1, 2×2…; empate → profundidade, depois nome A–Z */
  S.dim=(a,b)=>{const A=num(a.altura),B=num(b.altura),la=num(a.largura),lb=num(b.largura),sa=!(A&&la),sb=!(B&&lb);
   return (sb-sa)||(sa?S.nome(a,b):A-B||la-lb||num(a.prof)-num(b.prof)||S.nome(a,b))};if(!S[F.sort])F.sort='prio';
- list.sort(T.length?(a,b)=>b._s-a._s||S[F.sort](a,b):S[F.sort]);$('cnt').textContent=f0(list.length)+(list.length===1?' item':' itens')+(rel&&list.length?' parciais — nenhum tem todas as palavras':'')+(T.length||F.fg?(fAct?' · busca ignora os filtros':''):(()=>{if(!noCD||SIT_CH.has(F.chip)||F.chip==='dep'||F.todo==='trsaiu')return '';const h=allRecords.filter(r=>hideCD(r)&&semCD(r)&&passesChip(r,F.chip,true)),a=h.filter(cdRisk).length,b=h.length-a;return h.length?' · ocultando '+[a?f0(a)+' Ruptura CD':'',b?f0(b)+' em trânsito':''].filter(Boolean).join(' e '):''})());   // conta com TODOS os filtros ligados (antes ignorava giro, 1×1, fornecedor…)
+ list.sort(T.length?(a,b)=>b._s-a._s||S[F.sort](a,b):S[F.sort]);$('cnt').textContent=(rel&&list.length?'Nenhum com todas as palavras · '+pl(list.length,'parecido'):pl(list.length,'item','itens'))+(T.length||F.fg?(fAct?' · busca ignora os filtros':''):(()=>{if(!noCD||SIT_CH.has(F.chip)||F.chip==='dep')return '';const h=allRecords.filter(r=>hideCD(r)&&semCD(r)&&passesChip(r,F.chip,true)),a=h.filter(cdRisk).length,b=h.length-a;return h.length?' · ocultando '+[a?f0(a)+' Ruptura CD':'',b?f0(b)+' em trânsito':''].filter(Boolean).join(' e '):''})());   // conta com TODOS os filtros ligados (antes ignorava giro, 1×1, fornecedor…)
  $('q-x').classList.toggle('on',!!(F.q||F.fg));
- if(!list.length){const le=$('list-empty');   // v65: a tela vazia diz o motivo e oferece o botão certo
-  le.innerHTML=!allRecords.length?'<div class="em-ic">📄</div><p><b>Nenhum relatório carregado</b></p><p class="ln">Carregue o Planograma para ver os produtos.</p><div style="margin-top:14px"><button class="button button-fill button-large" type="button" id="le-load">Carregar relatório</button></div>'
-   :'<div class="em-ic">🔍</div><p><b>Nenhum produto com '+(T.length?'essa busca':'esses filtros')+'</b></p>'+(T.length?'<p class="ln">Confira o nome ou tente o código / EAN.</p>':'<div style="margin-top:14px"><button class="button button-tonal button-large" type="button" id="le-clr">Limpar filtros</button></div>');
+ if(!list.length){const le=$('list-empty');if(!allRecords.length)$('cnt').textContent='';   // v65: a tela vazia diz o motivo e oferece o botão certo
+  le.innerHTML=!allRecords.length?'<div class="em-ic">📄</div><p><b>Nenhum relatório carregado</b></p><p class="ln">Escolha Planograma, Cobertura e Trânsito de uma vez.</p><div style="margin-top:14px"><button class="button button-fill button-large" type="button" id="le-load">📂 Carregar relatórios do dia</button></div>'
+   :'<div class="em-ic">🔍</div><p><b>Nenhum produto com '+(T.length?'essa busca':'esses filtros')+'</b></p>'+(T.length?'<p class="ln">Confira o nome ou tente o código ou o EAN.</p>':'<div style="margin-top:14px"><button class="button button-tonal button-large" type="button" id="le-clr">Limpar filtros</button></div>');
   if($('le-load'))$('le-load').onclick=()=>$('f-multi').click();
   if($('le-clr'))$('le-clr').onclick=()=>{F={chip:'all',cat:'',q:'',sort:F.sort,ent:ENT0};noCD=false;noCDTr=false;salvaCD();renderList(true)}}
  $('list-empty').hidden=!!list.length;$('exp-txt').hidden=!list.length;
@@ -289,34 +289,33 @@ function relaxFiltersFor(r){
   if(!catOk(r)){F.cat='';off.push('categoria')}
   if(!entOk(r)){F.ent='';off.push('sistemática')}
   if(!passesChip(r,F.chip,true)){off.push(FLT_SHORT[F.chip]||(CHIPS.find(c=>c[0]===F.chip)||[])[1]||'filtro');F.chip='all'}
-  if(hideCD(r)&&F.chip!=='cd'&&F.chip!=='dep'){const t=cdRisk(r)?'F/CD':'F/CD em trânsito';F.src='';if(hideCD(r)){if(cdRisk(r))noCD=false;else noCDTr=false;salvaCD()}off.push(t)}
-  if(F.forn&&fornKey(r)!==F.forn){F.forn='';off.push('fornecedor')}
+  if(hideCD(r)&&F.chip!=='cd'&&F.chip!=='dep'){const t=cdRisk(r)?'Esconder Ruptura CD':'Esconder em trânsito';F.src='';if(hideCD(r)){if(cdRisk(r))noCD=false;else noCDTr=false;salvaCD()}off.push(t)}
   if(F.cadx&&!cadNao.has(r.produto)){F.cadx=false;off.push('cadastro')}
   if(!off.length)return;
-  renderList();toast('Filtro desmarcado: '+off.join(', '))}
+  renderList();toast((off.length>1?'Filtros desmarcados: ':'Filtro desmarcado: ')+off.join(', '))}
 
-/* ═══ CARTÃO DE PRODUTO ═══ o MESMO em Produtos, Pedido, Encarte, Panfleto e Oferta:
+/* ═══ CARTÃO DE PRODUTO ═══ o MESMO em Produtos, Pedido, Panfleto, Lâmina e Oferta do dia:
    nome · código · alt×larg×prof = capacidade · embalagem · selos · Estoque | Trânsito | MDV | Situação (cobertura total | R: relatório) */
 const dimTxt=r=>{const a=num(r.altura),l=num(r.largura),p=num(r.prof),t=capOf(r);if(!(a||l||p||t))return 'sem medidas';
-  return `<span title="Altura × largura × profundidade${t?' = '+f0(t)+' un de capacidade':''}">${f0(a)}×${f0(l)}×${f0(p)}</span>`};   // só as medidas no cartão (a capacidade fica na ficha)
-const INFOBTN='<button type="button" class="infb" aria-label="Mais informações" title="Mais informações"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M12 11v6M12 7v.01"/></svg></button>';   // só ele abre a ficha do produto
+  return `<span title="Cadastro do planograma (lastro × caixas × itens na caixa)${t?' = '+f0(t)+' un':''}">${f0(a)}×${f0(l)}×${f0(p)}</span>`};   // só as medidas no cartão (a capacidade fica na ficha)
+const infoBtn=nm=>'<button type="button" class="infb" aria-label="Abrir ficha: '+esc(nm)+'" title="Abrir ficha"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M12 11v6M12 7v.01"/></svg></button>';   // m6 (v91): o leitor de tela diz qual produto abre   // só ele abre a ficha do produto
 const PEDBADGE='<span class="ent ped" title="No pedido"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a1 1 0 0 0 .98.8h9.2a1 1 0 0 0 .98-.8L21 7H6"/></svg></span>';   // só o símbolo 🛒
 const DEPI='<span class="depi" title="Procurar no depósito">🔎</span>';
-const embTxt=r=>{const e=num(r.emb);return e?`emb ${f0(e)}`:'emb —'};
+const embTxt=r=>{const e=num(r.emb);return e?`emb. ${f0(e)}`:'emb. —'};   // P2: abreviação leva ponto
 function cardBody(r,acts,extra,noPed,nova){
   const dias=v=>v>999?'+999':f0(Math.max(v,0));   // coberturas já vêm arredondadas (dias inteiros)
   const rel=r._c!==null,relDif=r._c999||(rel&&r._c!==r._ct);   // v74: a cobertura do relatório só aparece quando é DIFERENTE da calculada (trânsito, arredondamento ou 999)
   const ebx=num(r.emb)||1;
   /* v65: as caixas vão na linha do rótulo ("Estoque      12 cx") e só as unidades ficam grandes — antes "300un | 12cx" quebrava e cortava */
-  const cxN=n=>ebx>1&&n>=0?(n>0&&n<ebx?'&lt;1':f0(Math.floor(n/ebx)))+' cx':'';
-  const lab=(t,n,ex)=>`<small class="lb2"><span>${t}</span><em>${cxN(n)}</em></small><b class="num${ex?' bx':''}"><span class="un">${f0(n)}<i>un</i></span>${ex||''}</b>`;
+  const cxN=n=>ebx>1&&n>0?(n>0&&n<ebx?'&lt;1':f0(Math.floor(n/ebx)))+' cx':'';
+  const lab=(t,n,ex)=>`<small class="lb2"><span data-ab="${t==='Estoque'?'Est.':t==='Trânsito'?'Trâns.':t}">${t}</span><em>${cxN(n)}</em></small><b class="num${ex?' bx':''}"><span class="un">${f0(n)}<i>un</i></span>${ex||''}</b>`;
   const trd=trDias(r)>=0?`<u class="trdl${trDias(r)>=TR_ATRASO?' atr':''}" title="Em trânsito desde ${isoBr(trDesde(r))}">${trDias(r)}d</u>`:'';   // há quantos dias está a caminho
-  const neg=r._e<0&&r._k!=='rcd'?` <span class="neg" title="Estoque negativo${r._t>0?' · já em trânsito':isCD(r)?' · Ruptura CD':' · falta pedir ao fornecedor'}">▼ ${r._t>0?'negativo':isCD(r)?'falta no CD':'falta pedir'}</span>`
+  const neg=r._e<0&&r._k!=='rcd'?` <span class="neg" title="Estoque negativo${r._t>0?' · já em trânsito':isCD(r)?' · Ruptura CD':' · falta pedir ao fornecedor'}">▼ negativo</span>`
     :r._vir?` <span class="neg cdw" title="Pela cobertura estaria Saudável (MDV baixo), mas tem menos de 40% do cadastro e nada a caminho — pode ser estoque virtual">⚠ conferir estoque</span>`:'';   // estoque 0 ou positivo também (nov/2026)
   const sel=(r._sist?`<span class="ent e${esc(r._sist)}">${esc(ENT[r._sist]||'Sist. '+r._sist)}</span>`:'')+(!noPed&&inPed(r.produto)?' '+PEDBADGE:'')+pedTag(r.produto)+neg;
-  const cob=r._k==='sg'?(semVendaDias(r)===Infinity?'—':f0(semVendaDias(r))+'<i>d s/ venda</i>'):r._ct===null?'—':dias(r._ct)+'<i>d</i>'+(relDif?`<i class="sep">|</i><i class="rr" title="Rel. = cobertura que o relatório de Cobertura traz (só o estoque)${r._c999?' — veio 999 = sem cálculo':''}">Rel.</i>${rel?dias(r._c):'—'}`:'');
-  return `<div class="hd"><div class="nm">${esc(r.descricao)}</div><div class="acts">${acts}${INFOBTN}</div></div>
- <div class="sb"><span class="sbt"><span class="cod">${esc(r.produto)}</span> · ${r._np?'<span title="Fora do planograma">s/ plano</span>':(nova===undefined?dimTxt(r):nova?(()=>{const i=novaInfo(r,NOVA)||{};return `<b class="nv" title="Medida nova (era ${dimTxt(r).replace(/<[^>]+>/g,'')}): ${NOVA} dias × MDV ${f1(r._m)} ÷ emb ${f0(num(r.emb)||1)} = ${i.quer}${i.cap?` · cortado no máximo do sistema (${LIMITE} dias ≈ ${f0(i.q)} un)`:''}">➜ 1×${nova}×${porCx(r)}${i.cap?' <small class="nvx">máx.</small>':''}</b>`})():`<b class="nv nv0" title="Sem MDV: não dá para calcular (fica fora do TXT)">${dimTxt(r).replace(/<[^>]+>/g,'')} · sem MDV</b>`)+(nova?'':' · '+embTxt(r))}</span>${sel?`<span class="sbb"> ${sel}</span>`:''}</div>
+  const cob=r._k==='sg'?(semVendaDias(r)===Infinity?'—':'<i>há </i>'+f0(semVendaDias(r))+'<i>d</i>'):r._ct===null?'—':dias(r._ct)+'<i>d</i>'+(relDif?`<span class="relp"><i class="sep">|</i><i class="rr" title="Rel. = cobertura que o relatório de Cobertura traz (só o estoque)${r._c999?' — veio 999 = sem cálculo':''}">Rel.</i>${rel?dias(r._c):'—'}</span>`:'');
+  return `<div class="hd"><div class="nm">${esc(r.descricao)}</div><div class="acts">${acts}${infoBtn(r.descricao)}</div></div>
+ <div class="sb"><span class="sbt"><span class="cod">${esc(r.produto)}</span> · ${r._np?'<span title="Fora do planograma">sem plano</span>':(nova===undefined?dimTxt(r):nova?(()=>{const i=novaInfo(r,NOVA)||{};return `<b class="nv" title="Medida nova (era ${dimTxt(r).replace(/<[^>]+>/g,'')}): ${NOVA} dias × MDV ${f1(r._m)} ÷ emb. ${f0(num(r.emb)||1)} = ${i.quer}${i.cap?` · cortado no máximo do sistema (${LIMITE} dias ≈ ${f0(i.q)} un)`:''}">➜ 1×${nova}×${porCx(r)}${i.cap?' <small class="nvx">máx.</small>':''}</b>`})():`<b class="nv nv0" title="Sem MDV: não dá para calcular (fica fora do TXT)">${dimTxt(r).replace(/<[^>]+>/g,'')} · sem MDV</b>`)+(nova?'':' · '+embTxt(r))}</span>${sel?`<span class="sbb"> ${sel}</span>`:''}</div>
  <div class="st3">
   <div class="es">${lab('Estoque',r._e)}</div>
   <div class="es">${transitLoaded?lab('Trânsito',r._t,trd):'<small>Trânsito</small><b class="num">—</b>'}</div>
@@ -324,14 +323,16 @@ function cardBody(r,acts,extra,noPed,nova){
   <div class="cv" title="Dias de cobertura = (estoque + trânsito) ÷ MDV · Rel. = o que o relatório diz (só o estoque), quando é diferente"><small>${GLY[r._k]} ${r._k==='rup'?(isCD(r)?'Rupt. loja':'Ruptura'):r._k==='rcd'?'Rupt. CD':SLBL[r._k]}</small><b class="num">${cob}</b></div>
  </div>${extra||''}`}
 /* cartão deslizável (Framework7 swipeout): → concluir/reabrir · ← pedido (Produtos) ou excluir (Pedido) */
-const swOk=d=>`<b>${d?'↩':'✓'}</b><span>${d?'Reabrir':'Concluir'}</span>`;
+const swOk=d=>`<b>${d?'↩':'✓'}</b><span>${d?'Reabrir':'Feito'}</span>`;
 const swDep=d=>`<b>🔎</b><span>${d?'Desmarcar':'Depósito'}</span>`;   // v75: botão Depósito ao lado do Pedido/Excluir (substitui o segurar)
-const swli=(inner,done,cls,txt,ico,p)=>`<li class="swipeout swr"><div class="swipeout-content">${inner}</div>${done===null?'':`<div class="swipeout-actions-left"><a class="swipeout-overswipe sw-ok" data-sw="ok">${swOk(done)}</a></div>`}<div class="swipeout-actions-right">${p===undefined?'':`<a class="sw-dep${depMap[p]?' on':''}" data-sw="dep">${swDep(depMap[p])}</a>`}<a class="swipeout-overswipe sw-${cls}" data-sw="${cls}"><b>${ico}</b><span>${txt}</span></a></div></li>`;
-const swrap=(inner,done,cls,txt,ico,p)=>`<div class="swl"><ul>${swli(inner,done,cls,txt,ico,p)}</ul></div>`;   // fora da lista virtual (Pedido, Encarte, Panfleto, Oferta)
+/* T30 (v91): as ações do deslizar também funcionam no teclado e no leitor de tela (role/tabindex pelo A11Y_CLICK, nome completo no aria-label) */
+const swLbl={ok:d=>d?'Reabrir':'Marcar feito',dep:d=>d?'Desmarcar do depósito':'Marcar para o depósito',add:t=>t==='Já no pedido'?t:'Adicionar ao pedido',del:()=>'Excluir'};
+const swli=(inner,done,cls,txt,ico,p)=>`<li class="swipeout swr"><div class="swipeout-content">${inner}</div>${done===null?'':`<div class="swipeout-actions-left"><a class="swipeout-overswipe sw-ok" data-sw="ok" aria-label="${swLbl.ok(done)}">${swOk(done)}</a></div>`}<div class="swipeout-actions-right">${p===undefined?'':`<a class="sw-dep${depMap[p]?' on':''}" data-sw="dep" aria-label="${swLbl.dep(depMap[p])}">${swDep(depMap[p])}</a>`}<a class="swipeout-overswipe sw-${cls}" data-sw="${cls}" aria-label="${esc((swLbl[cls]||(()=>txt))(txt))}"><b>${ico}</b><span>${txt}</span></a></div></li>`;
+const swrap=(inner,done,cls,txt,ico,p)=>`<div class="swl"><ul>${swli(inner,done,cls,txt,ico,p)}</ul></div>`;   // fora da lista virtual (Pedido, Panfleto, Lâmina, Oferta do dia)
 function toggleDone(r,c){setFeito(r.produto,!r._d);updBadge();c.classList.toggle('done',r._d);
-  const g=c.closest('.swr'),pinta=()=>{c.classList.toggle('done',r._d);if(g){const a=g.querySelector('[data-sw=ok]');if(a)a.innerHTML=swOk(r._d)}};pinta();
+  const g=c.closest('.swr'),pinta=()=>{c.classList.toggle('done',r._d);if(g){const a=g.querySelector('[data-sw=ok]');if(a){a.innerHTML=swOk(r._d);a.setAttribute('aria-label',swLbl.ok(r._d))}}};pinta();
   if(r._d)copyEAN(r.automacao||r.produto,'',true);
-  toastUndo((r._d?'✓ Feito · EAN copiado · ':'↩ Reaberto · ')+r.descricao,   // v84: aviso com Desfazer, como no Pedido
+  toastUndo(r._d?'✓ Feito · EAN copiado':'↩ Reaberto',   // v84: aviso com Desfazer, como no Pedido
    ()=>{setFeito(r.produto,!r._d);updBadge();pinta()})}
 function card(r){const dp=DEP.has(r.produto);return swli(`<div class="p ${r._d?'done':''}${dp?' dep':''}" data-p="${esc(r.produto)}" style="--c:${COLOR[r._k]}">${cardBody(r,dp?DEPI:'',undefined,undefined,F.d111&&NOVA>0&&is111(r)?novaDim(r):undefined)}</div>`,r._d,'add',inPed(r.produto)?'Já no pedido':'Pedido','🛒',r.produto)}
 
@@ -354,7 +355,7 @@ function foraBaixar(e){if(!e.target.closest('#exp-menu')&&!e.target.closest('#ex
 $('exp-txt').onclick=()=>{if($('exp-menu'))return fechaBaixar();
   const b=$('exp-txt'),m=document.createElement('div');m.id='exp-menu';m.className='exp-menu';
   m.innerHTML=`<button type="button" data-exp="txt"><b>📄 Planograma (.txt)</b><small>Lista para o script de cadastro</small></button>
-   <button type="button" data-exp="xlsx"><b>📊 Relatório (planilha)</b><small>Os ${f0(list.length)} itens da tela, como nos cartões, pronto para imprimir</small></button>`;
+   <button type="button" data-exp="xlsx"><b>📊 Relatório (planilha)</b><small>${pl(list.length,'item','itens')} da tela, prontos para imprimir</small></button>`;
   b.parentNode.style.position='relative';b.parentNode.appendChild(m);
   m.onclick=e=>{const x=e.target.closest('[data-exp]');if(!x)return;fechaBaixar();x.dataset.exp==='txt'?exportaCadastro():exportaRelatorio()};
   setTimeout(()=>document.addEventListener('click',foraBaixar,true),0)};
@@ -380,7 +381,7 @@ function relLinha(r){
   const nova=F.d111&&NOVA>0&&is111(r)?novaDim(r):undefined;
   const dim=r._np?'Fora do planograma':nova===undefined?semTag(dimTxt(r)):nova?`➜ 1×${nova}×${porCx(r)} (nova${(novaInfo(r,NOVA)||{}).cap?', máx. do sistema':''})`:'1×1 · sem MDV';
   const selos=[r._sist?(ENT[r._sist]||'Sist. '+r._sist):'',inPed(r.produto)?'🛒 no pedido':'',
-    r._e<0?'▼ negativo · '+(r._t>0?'em trânsito':isCD(r)?'falta no CD':'falta pedir'):cdRisk(r)?'⚠ falta no CD':''].filter(Boolean).join(' · ');
+    r._e<0?'▼ negativo'+(r._t>0?' · em trânsito':''):cdRisk(r)?'⊘ Ruptura CD':''].filter(Boolean).join(' · ');
   return {k:REL_K.includes(r._k)?r._k:'nd',nome:r.descricao||'',sb:[r.produto,dim,embTxt(r),selos].filter(Boolean).join(' · '),
     est:unCx(r._e),tr:transitLoaded?unCx(r._t):'—',mdv:r._m?f1(r._m):'—',sit:`${GLY[r._k]||''} ${r._k?sitLbl(r):''}`.trim(),cob}}
 async function exportaRelatorio(){
@@ -453,7 +454,7 @@ const cadEspera=()=>{const pt=planoTs();let n=0;for(const p in CAD)if(!(pt>CAD[p
 function renderCadBan(){const el=$('cadban');if(!el)return;const n=cadNao.size,ag=cadEspera();
   if(!n&&!CADOK&&!ag){el.hidden=true;el.innerHTML='';return}el.hidden=false;
   el.innerHTML=`<div class="cadb"><b>📋 Conferência do cadastro</b><span>${CADOK?`✅ <b>${f0(CADOK)}</b> entraram certo`:''}${CADOK&&n?' · ':''}${n?`❌ <b>${f0(n)}</b> não entraram`:''}${(CADOK||n)&&ag?' · ':''}${ag?`⏳ ${f0(ag)} aguardando o planograma de amanhã`:''}</span>
-   <div class="cadb-b">${n?'<button type="button" class="button button-small button-fill" id="cad-ver">Ver os que não entraram</button>':''}<button type="button" class="button button-small button-tonal" id="cad-limpa">${n||ag?'Limpar conferência':'Ok, entendi'}</button></div></div>`}
+   <div class="cadb-b">${n?'<button type="button" class="button button-small button-fill" id="cad-ver">Ver os que não entraram</button>':''}<button type="button" class="button button-small button-tonal" id="cad-limpa">${n||ag?'Limpar conferência':'Entendi'}</button></div></div>`}
 $('cadban').onclick=e=>{
   if(e.target.closest('#cad-ver')){F={chip:'all',cat:'',q:'',sort:F.sort||'cobt',ent:'',cadx:true};$('q').value='';go('prod');return}
   if(e.target.closest('#cad-limpa')){const tudo=cadNao.size||cadEspera();if(tudo&&!confirm('Limpar a conferência? Os itens deixam de ser acompanhados.'))return;
@@ -470,11 +471,11 @@ $('fsug').addEventListener('pointerdown',e=>e.preventDefault());   // tocar na s
 $('fsug').onclick=e=>{if(e.target.closest('[data-mais]')){fsugAll=true;return fsugShow()}const o=e.target.closest('[data-i]');if(o)fgEnter(fsugL[+o.dataset.i].k)};
 $('q-x').onclick=()=>{$('q').value='';F.q='';F.fg='';renderList(true);$('q').focus()};
 $('sort').onchange=e=>{F.sort=e.target.value;renderList(true)};
-$('catx').onclick=e=>{const b=e.target.closest('.catx');if(!b)return;if(b.dataset.x==='cob')F.cob=null;else if(b.dataset.x==='giro')F.giro='';else if(b.dataset.x==='cadx')F.cadx=false;else if(b.dataset.x==='capx')F.capx=false;else if(b.dataset.x==='todo')F.todo='';else if(b.dataset.x==='forn'){F.forn='';F.todo=''}else F.cat='';renderList(true)};
+$('catx').onclick=e=>{const b=e.target.closest('.catx');if(!b)return;if(b.dataset.x==='cob')F.cob=null;else if(b.dataset.x==='giro')F.giro='';else if(b.dataset.x==='cadx')F.cadx=false;else if(b.dataset.x==='capx')F.capx=false;else if(b.dataset.x==='chip'){F.chip='all';F.src=''}else if(b.dataset.x==='ent')F.ent=ENT0;else F.cat='';renderList(true)};
 
 /* ── Categoria em árvore: toca num nível com filhos → entra; "Filtrar …" aplica aquele nível; folha aplica direto ── */
 let catPath=[];   // caminho atual, ex.: ['MERCEARIA','LIMPEZA']
-/* F/CD em trânsito: qualquer item com trânsito a caminho (só esconde se a sub-opção estiver ligada) */
+/* Esconder Ruptura CD › em trânsito: qualquer item com trânsito a caminho (só esconde se a sub-opção estiver ligada) */
 let noCDTr=false;try{noCDTr=localStorage.getItem('planograma_nocdtr')==='1'}catch{}
 const cdTr=r=>r._t>0;   // v64: esconde TODO item com trânsito a caminho, de qualquer sistemática e qualquer estoque (pedido do Lohan)
 /* v83: lista aberta por um atalho do Resumo (F.src) usa o MESMO critério da contagem — sem mexer no que o usuário deixou salvo.
@@ -533,7 +534,7 @@ function renderCatLevel(){
   const applyRow=$('cs-apply-row');
   if(depth>0){applyRow.style.display='block';$('cs-apply-btn').dataset.cat=prefix;
     const label=catPath[catPath.length-1].split('->').pop();
-    $('cs-apply-btn').textContent=`Filtrar "${label}" (${f0(counts[prefix]||0)} itens) →`;   // textContent: sem esc (senão "&" aparecia como "&amp;")
+    $('cs-apply-btn').textContent=`Filtrar "${label}" (${pl(counts[prefix]||0,'item','itens')}) →`;   // textContent: sem esc (senão "&" aparecia como "&amp;")
   }else applyRow.style.display='none';
   const allCount=depth===0?allRecords.filter(r=>dChip(r)&&dEnt(r)&&cobPass(r,D.cob)).length:(counts[prefix]||0);
   const allActive=D.cat===''&&depth===0;
@@ -548,8 +549,8 @@ function openCatPicker(){                                                   // a
 function closeCat(){if(catSheet.opened)catSheet.close()}
 const setCat=v=>{D.cat=v;closeCat()};                                      // escolheu → volta para Filtros com a categoria marcada
 
-/* ═══ FILTROS (uma folha só): Situação · Sistemática · Categoria · F/CD → toca em "Ver N itens" ═══ */
-const nFiltros=()=>(F.chip!=='all')+(F.d111?1:0)+(F.capx?1:0)+(F.giro?1:0)+(F.cadx?1:0)+(F.forn?1:0)+(!!F.cat)+((F.ent||'')!==ENT0)+(cdOn()?1:0)+(F.cob?1:0);
+/* ═══ FILTROS (uma folha só): Situação · Sistemática · Categoria · Esconder Ruptura CD → toca em "Ver N itens" ═══ */
+const nFiltros=()=>(F.chip!=='all')+(F.d111?1:0)+(F.capx?1:0)+(F.giro?1:0)+(F.cadx?1:0)+(!!F.cat)+((F.ent||'')!==ENT0)+(cdOn()?1:0)+(F.cob?1:0);
 /* COBERTURA TOTAL maior/menor que N dias — usa o mesmo número arredondado do cartão; "Sem giro" e item sem MDV/cobertura ficam de fora */
 const cobDia=r=>r._ct!==null&&r._k!=='sg'?Math.max(r._ct,0):null;
 const cobOn=c=>!!(c&&(c.op==='lt'||c.op==='gt')&&Number.isFinite(c.d)&&c.d>=0);
@@ -564,29 +565,32 @@ const COBOPS=[['','Qualquer'],['lt','Menor que'],['gt','Maior que']];
 /* só os números (contagens e "Ver N itens") — usado enquanto digita os dias, sem redesenhar a folha */
 function fltCounts(){
   const bs=[...document.querySelectorAll('#flt-list .fs-s')],ch=bs.map(b=>b.dataset.c),n=ch.map(()=>0);let sel=0;
-  const ext=r=>D.limpou||((!F.forn||fornKey(r)===F.forn)&&(!F.cadx||cadNao.has(r.produto)));   // filtros que vêm do Resumo (todo/fornecedor/conferência)
+  const ext=r=>D.limpou||!F.cadx||cadNao.has(r.produto);   // filtro da conferência do cadastro (Não entraram no cadastro)
   for(const r of allRecords){if(!(dCat(r)&&dEnt(r)&&cobPass(r,D.cob)&&(!D.d111||is111(r))&&(!D.capx||capMenor(r))&&giroOk(r,D.giro)&&ext(r)))continue;   // ⚡ 1 passada: conta todas as situações juntas (mesmo dChip de antes)
     for(let i=0;i<ch.length;i++)if(dChip(r,ch[i]))n[i]++;if(dChip(r))sel++}
   bs.forEach((b,i)=>{b.querySelector('small').textContent=f0(n[i])});
-  $('flt-apply').textContent=`Ver ${f0(sel)} itens`;
-  $('flt-clear').style.visibility=(D.chip!=='all'||D.cat||(D.ent||'')!==ENT0||D.noCD||D.d111||D.capx||D.giro||cobOn(D.cob)||(!D.limpou&&(F.forn||F.cadx)))?'':'hidden'}
+  $('flt-apply').textContent='Ver '+pl(sel,'item','itens');
+  $('flt-clear').hidden=!(D.chip!=='all'||D.cat||(D.ent||'')!==ENT0||D.noCD||D.d111||D.capx||D.giro||cobOn(D.cob)||(!D.limpou&&F.cadx))}   // m11: some de vez (antes visibility:hidden deixava um buraco)
 function renderFlt(){refreshDep();
-  const sit=CHIPS.slice().sort((a,b)=>FORD.indexOf(a[0])-FORD.indexOf(b[0])).filter(c=>c[0]!=='trans'||transitLoaded).map(c=>{   // v65: mesma ordem do Resumo
+  const btn=c=>{   // v65: mesma ordem do Resumo
     const g=c[0]==='cd'?GLY.rcd:GLY[c[0]]||(c[2]?ic(c[2],13):'');   // v73: Ruptura CD com ⊘ como no Resumo (⚠ parecia o ▲ de Crítico)
-    return `<button type="button" class="fs-s${D.chip===c[0]?' on':''}" data-c="${c[0]}" style="--c:${CHIP_C[c[0]]||'var(--tx)'}"><b>${g?`<i>${g}</i>`:''}${c[0]==='dep'?'🔎 Depósito':c[0]==='rup'&&D.ent!=='1'?'Ruptura':c[1]}</b><small></small></button>`}).join('');
+    return `<button type="button" class="fs-s${D.chip===c[0]?' on':''}" data-c="${c[0]}" style="--c:${CHIP_C[c[0]]||'var(--tx)'}"><b>${g?`<i>${g}</i>`:''}${c[0]==='dep'?'🔎 Depósito':c[0]==='rup'&&D.ent!=='1'?'Ruptura':c[1]}</b><small></small></button>`};
+  /* D14 (v91): dois grupos — "Situação" (as situações + 🔥) e "Lista" (recortes que não são situação) */
+  const chs=CHIPS.slice().sort((a,b)=>FORD.indexOf(a[0])-FORD.indexOf(b[0])).filter(c=>c[0]!=='trans'||transitLoaded);
+  const sit=chs.filter(c=>FLT_SIT.has(c[0])).map(btn).join(''),lst=chs.filter(c=>!FLT_SIT.has(c[0])).map(btn).join('');
   const op=D.cob?D.cob.op:'',dd=D.cob&&Number.isFinite(D.cob.d)?D.cob.d:'';
-  $('flt-list').innerHTML=`<h5>Situação</h5><div class="fs-grid">${sit}</div>
+  $('flt-list').innerHTML=`<h5>Situação</h5><div class="fs-grid">${sit}</div><h5>Lista</h5><div class="fs-grid">${lst}</div>
    <h5>Cobertura total <span class="fs-hint">(estoque + trânsito) ÷ MDV</span></h5><div class="fs-seg">${COBOPS.map(([v,l])=>`<button type="button" data-cop="${v}" class="${op===v?'on':''}">${l}</button>`).join('')}</div>
    ${op?`<div class="fs-cob"><div class="fs-num"><button type="button" data-cstep="-1" aria-label="Menos 1 dia">−</button><input id="fs-cobd" type="number" inputmode="numeric" min="0" step="1" value="${dd}" aria-label="Dias de cobertura"><span>dias</span><button type="button" data-cstep="1" aria-label="Mais 1 dia">+</button></div><div class="fs-q">${[3,7,15,30].map(n=>`<button type="button" data-cq="${n}" class="${dd===n?'on':''}">${n}</button>`).join('')}</div></div>`:''}
    <h5>Planograma</h5>
    <label class="fs-ln"><span>Só 1×1<small>Os dois primeiros campos = 1 (qualquer quantidade por caixa)</small></span><input type="checkbox" id="fs-111" class="sw-i"${D.d111?' checked':''}><span class="sw-t fs-tg"></span></label>${D.d111?`
-   <div class="fs-nova"><span class="fs-nl">Nova cobertura<small>campo do meio = dias × MDV ÷ embalagem (arredondado para cima)</small></span><div class="fs-cob"><div class="fs-num"><button type="button" data-nstep="-1" aria-label="Menos 1 dia">−</button><input id="fs-nova" type="number" inputmode="numeric" min="0" step="1" value="${D.nova>0?D.nova:''}" placeholder="—" aria-label="Dias da nova cobertura"><span>dias</span><button type="button" data-nstep="1" aria-label="Mais 1 dia">+</button></div><div class="fs-q">${[7,15,21,30].map(n=>`<button type="button" data-nq="${n}" class="${D.nova===n?'on':''}">${n}</button>`).join('')}</div></div>
-   <span class="fs-nl fs-lim">Limite do sistema<small>Cob. Limite da tela do sistema — corta no máximo aceito (sem o alerta)</small></span><div class="fs-cob"><div class="fs-num"><input id="fs-lim" type="number" inputmode="numeric" min="1" step="1" value="${D.lim||LIMITE}" aria-label="Limite de cobertura do sistema em dias"><span>dias</span></div></div></div>`:''}
-   <label class="fs-ln"><span>Cadastro menor que 1 caixa<small>O cadastrado no planograma dá menos que uma caixa fechada — candidatos a recadastro</small></span><input type="checkbox" id="fs-capx" class="sw-i"${D.capx?' checked':''}><span class="sw-t fs-tg"></span></label>
+   <div class="fs-nova"><span class="fs-nl">Nova cobertura<small>Campo do meio = dias × MDV ÷ emb., arredondado para cima</small></span><div class="fs-cob"><div class="fs-num"><button type="button" data-nstep="-1" aria-label="Menos 1 dia">−</button><input id="fs-nova" type="number" inputmode="numeric" min="0" step="1" value="${D.nova>0?D.nova:''}" placeholder="—" aria-label="Dias da nova cobertura"><span>dias</span><button type="button" data-nstep="1" aria-label="Mais 1 dia">+</button></div><div class="fs-q">${[7,15,21,30].map(n=>`<button type="button" data-nq="${n}" class="${D.nova===n?'on':''}">${n}</button>`).join('')}</div></div>
+   <span class="fs-nl fs-lim">Limite do sistema<small>Máximo de dias que o sistema aceita (campo Cob. Limite). A medida é cortada nele.</small></span><div class="fs-cob"><div class="fs-num"><input id="fs-lim" type="number" inputmode="numeric" min="1" step="1" value="${D.lim||LIMITE}" aria-label="Limite de cobertura do sistema em dias"><span>dias</span></div></div></div>`:''}
+   <label class="fs-ln"><span>Cadastro menor que 1 caixa<small>O cadastro dá menos de 1 caixa fechada: candidato a recadastro</small></span><input type="checkbox" id="fs-capx" class="sw-i"${D.capx?' checked':''}><span class="sw-t fs-tg"></span></label>
    ${(()=>{const gs=[...new Set(allRecords.map(giroR).filter(Boolean))].sort();return gs.length?`<h5>Giro</h5><div class="fs-seg">${[['','Todos'],...gs.map(g=>[g,g])].map(([v,l])=>`<button type="button" data-giro="${esc(v)}" class="${(D.giro||'')===v?'on':''}">${esc(l)}</button>`).join('')}</div>`:''})()}
    <h5>Sistemática</h5><div class="fs-seg">${ENTS.map(([v,l])=>`<button type="button" data-ent="${v}" class="${(D.ent||'')===v?'on':''}">${l}</button>`).join('')}</div>
    <h5>Categoria</h5><button type="button" class="fs-ln" id="cat-pick-btn"><span>${D.cat?esc(short(D.cat)):'Todas as categorias'}<small>${D.cat?'Toque para trocar':'Toque para escolher na árvore'}</small></span>${D.cat?'<i class="fs-cx" id="fs-catx" role="button" aria-label="Tirar categoria">✕</i>':'<i class="fs-ar">›</i>'}</button>
-   <label class="fs-ln"><span>Esconder Ruptura CD (F/CD)<small>Sist. 1 sem trânsito e com menos de 40% do cadastro</small></span><input type="checkbox" id="fs-nocd" class="sw-i"${D.noCD?' checked':''}><span class="sw-t fs-tg"></span></label>${D.noCD?`
+   <label class="fs-ln"><span>Esconder Ruptura CD<small>Sist. 1 sem trânsito e com menos de 40% do cadastro</small></span><input type="checkbox" id="fs-nocd" class="sw-i"${D.noCD?' checked':''}><span class="sw-t fs-tg"></span></label>${D.noCD?`
    <label class="fs-ln fs-sub"><span>Esconder também os em trânsito<small>Todo item com trânsito a caminho, de qualquer estoque</small></span><input type="checkbox" id="fs-nocdtr" class="sw-i"${D.noCDTr?' checked':''}><span class="sw-t fs-tg"></span></label>`:''}`;
   fltCounts()}
 function openFlt(keep){if(!keep||!D)D={chip:F.chip,cat:F.cat||'',ent:F.ent||'',giro:F.giro||'',noCD:cdOn(),noCDTr:cdTrOn(),d111:!!F.d111,capx:!!F.capx,nova:NOVA||null,cob:F.cob?{...F.cob}:null};renderFlt();fltSheet.open();pushOv('flt')}
@@ -594,7 +598,7 @@ function closeFlt(){if(fltSheet.opened)fltSheet.close()}
 $('flt-btn').onclick=()=>openFlt();
 $('flt-sheet-x').onclick=closeFlt;$('flt-cancel').onclick=closeFlt;
 $('flt-clear').onclick=()=>{D={chip:'all',cat:'',ent:ENT0,giro:'',noCD:false,noCDTr:false,d111:false,capx:false,nova:D.nova,cob:null,limpou:true};renderFlt()};
-$('flt-apply').onclick=()=>{F.src='';if(D.limpou){F.forn='';F.cadx=false}   // Limpar também tira os filtros que vieram do Resumo
+$('flt-apply').onclick=()=>{F.src='';if(D.limpou)F.cadx=false;   // Limpar também tira o filtro da conferência do cadastro
   F.chip=D.chip;F.cat=D.cat;F.ent=D.ent;F.giro=D.giro||'';F.cob=cobOn(D.cob)?{op:D.cob.op,d:D.cob.d}:null;noCD=D.noCD;noCDTr=!!D.noCDTr;salvaCD();if(D.lim>0){LIMITE=D.lim;try{localStorage.setItem('planograma_limcob',LIMITE)}catch{}}F.d111=!!D.d111;F.capx=!!D.capx;NOVA=D.nova>0?D.nova:null;try{localStorage.setItem('planograma_cobnova',NOVA||'')}catch{};closeFlt();renderList(true)};
 $('flt-list').onclick=e=>{
   const nq=e.target.closest('[data-nq]');if(nq){D.nova=+nq.dataset.nq;return renderFlt()}
@@ -624,20 +628,21 @@ $('cat-list').onclick=e=>{
   if(action==='all')setCat(catPath.length?(item.dataset.c||catPath.join('->')):'');
   else if(action==='drill'){catPath=item.dataset.c.split('->');renderCatLevel()}
   else if(action==='apply')setCat(item.dataset.c)};
-$('list').onclick=e=>{if(Date.now()<swBlock)return;if(!e.target.closest('.infb'))return;const c=e.target.closest('.p');if(!c)return;const r=byProd.get(c.dataset.p);
+$('list').onclick=e=>{if(Date.now()<swBlock)return;if(!e.target.closest('.infb'))return;const c=e.target.closest('.p');if(!c)return;   // D8 recusado: a ficha abre só no ⓘ
+const r=byProd.get(c.dataset.p);
 if(r&&toks(F.q).length)relaxFiltersFor(r);openSheet(r)};
 
-/* ═══ ANEXOS: botões Encarte · Panfleto · Oferta (usa o axShow do oferta.js) ═══ */
+/* ═══ ANEXOS: botões Panfleto · Lâmina · Oferta do dia (usa o axShow do oferta.js) ═══ */
 function axSeg(){document.querySelectorAll('#ax-seg button').forEach(b=>{const on=b.dataset.axs===axCur;b.classList.toggle('button-active',on);b.classList.toggle('on',on)})}
 $('ax-seg').onclick=e=>{const b=e.target.closest('button[data-axs]');if(!b)return;axShow(b.dataset.axs);axSeg()};
 
 /* ═══ TECLADO E LEITOR DE TELA (revisão nov/2026) ═══
-   1) Tudo que é clicável mas não é <button> (links do F7 sem href, cartões de lista, itens do "Para fazer hoje"…) ganha
+   1) Tudo que é clicável mas não é <button> (links do F7 sem href, cartões de lista, ações do deslizar…) ganha
       tabindex="0" + role="button" e passa a funcionar com Enter/Espaço.
    2) Botões de escolha (segmentados, situação, giro, dias, urgência, chips) anunciam se estão ligados (aria-pressed).
    Um único observador cuida das telas que são redesenhadas pelo JS. */
-const A11Y_CLICK='a.item-link:not([href]),a.link:not([href]),.urg,.pfh,.pfn,#h-ring,.enc-drop,[data-todo],[data-forn]';
-const A11Y_PRESS='.fs-s,.fs-seg button,.ofdays button,#theme-seg .button,#ax-seg .button,#cats-sw .button,#kpis-sw .button,[data-u]';
+const A11Y_CLICK='a.item-link:not([href]),a.link:not([href]),.urg,.pfh,.pfn,#h-ring,.enc-drop,[data-sw]';
+const A11Y_PRESS='.fs-s,.fs-seg button,.ofdays button,#theme-seg .button,#ax-seg .button,#kpis-sw .button,[data-u]';
 function a11yFix(root){if(!root||!root.querySelectorAll)return;
   const all=sel=>[...(root.matches&&root.matches(sel)?[root]:[]),...root.querySelectorAll(sel)];
   for(const e of all(A11Y_CLICK)){if(!e.hasAttribute('tabindex'))e.setAttribute('tabindex','0');if(!e.hasAttribute('role'))e.setAttribute('role','button')}

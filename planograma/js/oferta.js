@@ -7,17 +7,19 @@
    (sem cabeçalho/sem preço o app NÃO dá erro: lê o que achar e avisa). Linhas extras tipo "APP"/"No App" viram etiqueta do item de cima. */
 let ofItems=[],ofMeta={},ofRes=[],ofMatchedFor=null,ofNmOpen=false,ofPedOpen=false,ofSortV='arq';
 /* 📅 7 slots (um por dia da semana): carregar outra planilha no mesmo dia da semana sobrescreve a antiga */
-const OF_DN=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'],OF_ORD=[1,2,3,4,5,6,0];
+const OF_DN=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+/* D12 (v91): a fileira começa em HOJE e segue em ordem cronológica (hoje → +6 dias). Continua 1 registro por dia da semana (slot w = 0…6). */
+const ofOrd=()=>{const h=new Date().getDay();return [0,1,2,3,4,5,6].map(i=>(h+i)%7)};
 const ofISO=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const ofShort=iso=>iso?iso.slice(8)+'/'+iso.slice(5,7):'';
-function ofDateFor(w){const t=new Date();t.setHours(12,0,0,0);let o=(w-t.getDay()+7)%7;if(o>3)o-=7;t.setDate(t.getDate()+o);return ofISO(t)}   // data mais próxima de hoje (−3 a +3 dias) com esse dia da semana
+function ofDateFor(w){const t=new Date();t.setHours(12,0,0,0);t.setDate(t.getDate()+(w-t.getDay()+7)%7);return ofISO(t)}   // D12 (v91): próxima data com esse dia da semana, de hoje a +6 dias (antes −3 a +3: os dias apareciam fora de ordem)
 let ofDays=[null,null,null,null,null,null,null],ofSelDay=new Date().getDay(),ofSelOn=ofISO(new Date());
 function ofApplyDay(){const o=ofDays[ofSelDay];ofMatchedFor=null;
   if(o&&o.items&&o.items.length){ofItems=o.items;ofMeta={name:o.name,savedAt:o.savedAt,warn:o.warn,validade:o.validade,sheet:o.sheet,date:o.date}}else{ofItems=[];ofMeta={}}}
 function ofDayBar(){const tw=new Date().getDay();
-  $('of-days').innerHTML=OF_ORD.map(w=>{const o=ofDays[w],ex=ofDateFor(w),has=!!(o&&o.items&&o.items.length),old=has&&o.date!==ex;
+  $('of-days').innerHTML=ofOrd().map(w=>{const o=ofDays[w],ex=ofDateFor(w),has=!!(o&&o.items&&o.items.length),old=has&&o.date!==ex;
     return `<button type="button" data-w="${w}" class="${w===ofSelDay?'on ':''}${has?'has ':''}${old?'old ':''}${w===tw?'tdy':''}">${OF_DN[w]}<small>${esc(ofShort(has?o.date:ex))}</small></button>`}).join('');
-  $('of-droptxt').textContent='📂 Toque para carregar a planilha de '+OF_DN[ofSelDay]+' '+ofShort(ofDateFor(ofSelDay));
+  $('of-droptxt').textContent='Toque para carregar a oferta de '+OF_DN[ofSelDay]+' '+ofShort(ofDateFor(ofSelDay));
   $('of-del').style.display=ofItems.length?'':'none'}
 const OF_H={
   ean:t=>/\bean\b|gtin|barra/.test(t),
@@ -96,15 +98,15 @@ function renderOf(){
   const html=mainG.join('');
   const pedHtml=inP.length?`<details class="trd" id="ofped"${ofPedOpen?' open':''} style="margin-top:14px"><summary><span>🛒 Já no pedido<small>Itens da oferta que você já pediu</small></span><span class="cnt">${inP.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${inP.join('')}</details>`:'';
   const nmF=nm.filter(it=>axHit('of',null,[it.desc,it.ean,it.code].join(' ')));
-  const nmHtml=nmF.length?`<details class="trd" id="ofnm"${ofNmOpen?' open':''} style="margin-top:14px"><summary><span>❔ Sem correspondência<small>Não achei no planograma</small></span><span class="cnt">${nmF.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${nmF.map(it=>`<div class="pfn" data-q="${esc(ofClean(it.desc))}"><span>🔍 ${esc(it.desc)}</span><span class="pp">${ofPrice(it)}</span></div>`).join('')}</details>`:'';
+  const nmHtml=nmF.length?`<details class="trd" id="ofnm"${ofNmOpen?' open':''} style="margin-top:14px"><summary><span>❔ Não encontrados<small>Fora do planograma</small></span><span class="cnt">${nmF.length}</span><svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></summary>${nmF.map(it=>`<div class="pfn" data-q="${esc(ofClean(it.desc))}"><span>🔍 ${esc(it.desc)}</span><span class="pp">${ofPrice(it)}</span></div>`).join('')}</details>`:'';
   box.innerHTML=(qOn&&!vis&&!nmF.length?'<div class="empty">Nenhum item da oferta com essa busca</div>':'')+html+pedHtml+nmHtml;
-  sum.textContent=(qOn?`🔍 ${vis} com essa busca · `:'')+`${ofItems.length} itens · ${found.length} no planograma${inP.length?` · ${inP.length} já no pedido`:''} · ${nm.length} sem correspondência${al?` · ${al} da Sist. 1 em ruptura/crítico`:''}`}
+  sum.textContent=(qOn?`🔍 ${vis} com essa busca · `:'')+`${ofItems.length} itens · ${found.length} no planograma${inP.length?` · ${inP.length} já no pedido`:''} · ${nm.length} não encontrados${al?` · ${al} da Sist. 1 em ruptura/crítico`:''}`}
 function ofShowMeta(){
   const t=$('of-title'),w=$('of-warn');ofDayBar();
   if(!ofItems.length){t.style.display='none';w.style.display='none';return}
   const ex=ofDateFor(ofSelDay),old=ofMeta.date&&ofMeta.date!==ex;
-  const sl=ofDays[ofSelDay],cl=sl&&code()?(sl.pending?' · ⏳ ainda não enviada':sl.cloudAt?' · ☁ na nuvem':''):'';
-  t.style.display='';t.textContent=`${ofMeta.date?'📅 '+OF_DN[ofSelDay]+' '+ofShort(ofMeta.date)+' · ':''}${ofMeta.name||'planilha'} · ${ofItems.length} itens${ofMeta.validade?` · ${ofMeta.validade}`:''}${ofMeta.savedAt?` · salva em ${ofMeta.savedAt}`:''}${cl}`;
+  const sl=ofDays[ofSelDay],cl=sl&&code()?(sl.pending?' · ⏳ ainda não enviada':sl.cloudAt?' · ☁️ na nuvem':''):'';
+  t.style.display='';t.textContent=`${ofMeta.date?'📅 '+OF_DN[ofSelDay]+' '+ofShort(ofMeta.date)+' · ':''}${ofMeta.name||'planilha'} · ${ofItems.length} itens${ofMeta.validade?` · ${ofMeta.validade}`:''}${ofMeta.savedAt?` · salva ${dtCurta(ofMeta.savedAt)}`:''}${cl}`;
   const msg=[old?`⚠ Esta planilha é de ${ofShort(ofMeta.date)}, não de ${ofShort(ex)} — carregue a nova.`:'',ofMeta.warn?'ℹ️ '+ofMeta.warn:''].filter(Boolean).join(' ');
   w.style.display=msg?'':'none';w.textContent=msg}
 async function loadOfFile(file){
@@ -127,7 +129,7 @@ async function loadOfFile(file){
     (idb?idbSave(ofDays[w]):Promise.resolve()).catch(()=>toast('⚠ Não consegui salvar a oferta neste aparelho')).then(()=>pushOf(w));
     ofShowMeta();renderOf();
   }catch(e){ofShowMeta();$('of-warn').style.display='';$('of-warn').textContent='⚠ Não consegui ler a planilha: '+e.message}}
-/* ☁ NUVEM: cada dia vai para of/d0…d6 + um aviso pequeno em live/of → os outros aparelhos baixam sozinhos (PC → celular) */
+/* ☁️ NUVEM: cada dia vai para of/d0…d6 + um aviso pequeno em live/of → os outros aparelhos baixam sozinhos (PC → celular) */
 const ofBusy={};
 async function pushOf(w){
   const c=code(),rec=ofDays[w];if(!c||!rec||!rec.pending||ofBusy[w])return;
@@ -138,7 +140,7 @@ async function pushOf(w){
     rec.cloudAt=at;rec.pending=false;lastLocal=Date.now();                  // marca ANTES do aviso, p/ não baixar o próprio eco
     r=await cf(cu(c,'live/of'),{method:'PATCH',headers:H,body:JSON.stringify({['d'+w]:at})});if(!r.ok)throw 0;
     if(idb)await idbSave(rec).catch(()=>{});
-    toast('☁ Oferta de '+OF_DN[w]+' enviada para a nuvem');
+    toast('☁️ Oferta de '+OF_DN[w]+' enviada para a nuvem');
   }catch{rec.cloudAt=prev;rec.pending=true;toast('⚠ Oferta salva só neste aparelho — não chegou na nuvem')}
   finally{ofBusy[w]=false;if(ofSelDay===w&&axCur==='dia'&&curTab==='enc')ofShowMeta()}
 }
@@ -188,12 +190,12 @@ let pfDays=[null,null,null,null,null,null,null],pfSelDay=new Date().getDay(),pfS
 const pfBusy={},pfTxt=()=>$('pf-txt').value;
 const pfIsDraft=()=>{const t=pfTxt();return !!t.trim()&&!pfDays.some(o=>o&&o.text===t)};
 function pfDayBar(){const tw=new Date().getDay(),sl=pfDays[pfSelDay],ex=ofDateFor(pfSelDay),m=$('pf-meta');
-  $('pf-days').innerHTML=OF_ORD.map(w=>{const o=pfDays[w],e=ofDateFor(w),has=!!(o&&o.text&&o.text.trim()),old=has&&(o.per?ofISO(new Date())>o.per.fim:o.date!==e);   // com período: "antiga" só quando o período passou
+  $('pf-days').innerHTML=ofOrd().map(w=>{const o=pfDays[w],e=ofDateFor(w),has=!!(o&&o.text&&o.text.trim()),old=has&&(o.per?ofISO(new Date())>o.per.fim:o.date!==e);   // com período: "antiga" só quando o período passou
     return `<button type="button" data-w="${w}" class="${w===pfSelDay?'on ':''}${has?'has ':''}${old?'old ':''}${w===tw?'tdy':''}">${OF_DN[w]}<small>${esc(ofShort(has?o.date:e))}</small></button>`}).join('');
   if(!sl||!sl.text){m.textContent=`Nenhuma lâmina salva para ${OF_DN[pfSelDay]} ${ofShort(ex)}. Cole a lista e toque em Buscar — o app pergunta o dia.`;return}
-  const cl=code()?(sl.pending?' · ⏳ ainda não enviada':sl.cloudAt?' · ☁ na nuvem':''):'';
-  const per=sl.per||pfPer(sl.text);if(per){const h=ofISO(new Date());m.textContent=`📅 Lâmina de ${encPerTxt(per)} · salva em ${sl.savedAt||''}${cl}`+(h>per.fim?' · ⚠ período já passou':h>=per.ini?' · vale hoje':'');return}   // com período na lista
-  m.textContent=`📅 ${OF_DN[pfSelDay]} ${ofShort(sl.date)} · salva em ${sl.savedAt||''}${cl}`+(sl.date!==ex?` · ⚠ é de ${ofShort(sl.date)}, não de ${ofShort(ex)}`:'')}
+  const cl=code()?(sl.pending?' · ⏳ ainda não enviada':sl.cloudAt?' · ☁️ na nuvem':''):'';
+  const per=sl.per||pfPer(sl.text);if(per){const h=ofISO(new Date());m.textContent=`📅 Lâmina de ${encPerTxt(per)} ${sl.savedAt?' · salva '+dtCurta(sl.savedAt):''}${cl}`+(h>per.fim?' · ⚠ período já passou':h>=per.ini?' · vale hoje':'');return}   // com período na lista
+  m.textContent=`📅 ${OF_DN[pfSelDay]} ${ofShort(sl.date)} ${sl.savedAt?' · salva '+dtCurta(sl.savedAt):''}${cl}`+(sl.date!==ex?` · ⚠ é de ${ofShort(sl.date)}, não de ${ofShort(ex)}`:'')}
 function pfApplyDay(run){const o=pfDays[pfSelDay];pfGroups=[];
   if(o&&o.text){$('pf-txt').value=o.text;try{localStorage.setItem(LSPF,o.text)}catch{}
     pfDayBar();if(run!==false)pfRun();return}
@@ -211,7 +213,7 @@ function pfSubmit(){const t=pfTxt();if(!t.trim()){pfRun();return}
   pfAsk(w=>{pfSelDay=w;pfSave(w,t);pfRun()})}
 function pfAskClose(fromPop){const on=$('pf-ask').style.display!=='none';$('pf-ask').style.display='none';pfAskCb=null;if(on&&!fromPop)popOv()}   // voltar do celular fecha a pergunta
 function pfAsk(cb){const tw=new Date().getDay();
-  $('pf-ask-days').innerHTML=OF_ORD.map(w=>{const o=pfDays[w],has=!!(o&&o.text);
+  $('pf-ask-days').innerHTML=ofOrd().map(w=>{const o=pfDays[w],has=!!(o&&o.text);
     return `<button type="button" data-w="${w}" class="${w===pfSelDay?'on ':''}${has?'has ':''}${w===tw?'tdy':''}">${OF_DN[w]}<small>${ofShort(ofDateFor(w))}</small></button>`}).join('');
   pfAskCb=cb;$('pf-ask').style.display='flex';pushOv('ask')}
 $('pf-ask-days').onclick=e=>{const b=e.target.closest('button[data-w]');if(!b)return;const cb=pfAskCb;pfAskClose();if(cb)cb(+b.dataset.w)};
@@ -227,7 +229,7 @@ async function pushPf(w){
     rec.cloudAt=at;rec.pending=false;lastLocal=Date.now();                  // marca ANTES do aviso, p/ não baixar o próprio eco
     r=await cf(cu(c,'live/pf'),{method:'PATCH',headers:H,body:JSON.stringify({['d'+w]:at})});if(!r.ok)throw 0;
     if(idb)await idbSave(rec).catch(()=>{});
-    toast('☁ Lâmina de '+OF_DN[w]+' enviada para a nuvem');
+    toast('☁️ Lâmina de '+OF_DN[w]+' enviada para a nuvem');
   }catch{rec.cloudAt=prev;rec.pending=true;toast('⚠ Lâmina salva só neste aparelho — não chegou na nuvem')}
   finally{pfBusy[w]=false;pfDayBar()}
 }
