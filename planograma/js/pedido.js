@@ -28,11 +28,27 @@ const URG={a:{t:'🔥 Urgente',c:'urg'},b:{t:'⬇ Baixa',c:'baixa'}};
 function trTag(r){const n=r?trDias(r):-1;return n<0?'':` <span class="ent trg${n>=TR_ATRASO?' atr':''}" title="Em trânsito desde ${isoBr(trDesde(r))}${n>=TR_ATRASO?' — atrasado':''}">⏳ ${n}d</span>`}
 function pedTag(p){const x=pedItem(p);if(!x)return'';
   const d=rcdDias(x);
-  return (x.rcd?` <span class="ent rcd" title="Ruptura CD confirmada por você em ${esc(String(x.rcd).split('-').reverse().join('/'))}">⛔ Rupt. CD${d>0?' · '+d+'d':''}</span>`:'')+(URG[x.u]?` <span class="ent ${URG[x.u].c}">${URG[x.u].t}</span>`:'')+(x.done?'':trTag(byProd.get(p)))}
+  return (x.rcd?` <span class="ent rcd" title="Ruptura CD confirmada ${x.rcdR?'pelo relatório do CD':'por você'} em ${esc(String(x.rcd).split('-').reverse().join('/'))}">⛔ Rupt. CD${d>0?' · '+d+'d':''}</span>`:'')+(URG[x.u]?` <span class="ent ${URG[x.u].c}">${URG[x.u].t}</span>`:'')+(x.done?'':trTag(byProd.get(p)))}
 function setUrg(r,u){let x=pedItem(r.produto);if(!x){if(!u)return;addPed(r,'',true);x=pedItem(r.produto)}
   if(u)x.u=u;else delete x.u;savePed()}
 function setRcd(r,v){let x=pedItem(r.produto);if(!x){if(!v)return;addPed(r,'',true);x=pedItem(r.produto)}
-  if(v)x.rcd=today();else delete x.rcd;savePed()}
+  if(v)x.rcd=today();else delete x.rcd;delete x.rcdR;delete x.rcdA;savePed()}   // v95: mexeu na mão → a marca passa a ser sua (não sai mais pelo relatório do CD)
+/* v95 — SAÍDA DA ⛔ RUPTURA CD (vale para a confirmada na mão e para a do relatório de Ruptura do CD):
+     · apareceu no Trânsito → o CD mandou ('tr')   · Última entrada da Cobertura depois da confirmação → chegou ('ent')
+     · relatório novo do mesmo departamento sem o item → saiu da lista do CD ('rel', no rupcd.js)   · ↩ Desconfirmar na ficha (na mão)
+   x.rcdR = departamento do relatório que confirmou · x.rcdA = o relatório que pôs o item no Pedido → ao sair, sai do Pedido também.
+   Fica anotado em RUP.saiu (dia e motivo) por RCD_SAIU_DIAS dias, para a ficha mostrar "saiu em dd/mm". Devolve true se o item deve sair do Pedido. */
+const RCD_SAIU_DIAS=7,RCD_POR={tr:'veio no trânsito',ent:'entrou no estoque',rel:'não veio no relatório novo do CD'};
+function rcdSai(x,por,d){const tira=!!x.rcdA;delete x.rcd;delete x.rcdR;delete x.rcdA;
+  if(typeof RUP!=='undefined'){if(!RUP)RUP={deps:{},at:0,dirty:false};(RUP.saiu||(RUP.saiu={}))[x.p]={d:d||today(),por};RUP.sdirty=true;if(typeof rupSave==='function')rupSave()}
+  return tira}
+function rcdConfere(){let mud=false;const tira=new Set();
+  for(const x of pedido){if(!x.rcd||x.done)continue;const r=byProd.get(x.p);
+    if(inTransit(x)){if(rcdSai(x,'tr'))tira.add(x);mud=true;continue}
+    const ue=r&&r._ue?isoDmy(r._ue):'';if(ue&&ue>x.rcd){if(rcdSai(x,'ent',ue))tira.add(x);mud=true}}
+  if(mud){if(tira.size)pedido=pedido.filter(x=>!tira.has(x));savePed();if(typeof rupAuto==='function')rupAuto()}
+  return mud}
+const rcdSaiu=p=>{const s=typeof RUP!=='undefined'&&RUP&&RUP.saiu&&RUP.saiu[p];return s&&isoDias(s.d,today())<RCD_SAIU_DIAS?s:null};
 addEventListener('pagehide',()=>{try{localStorage.setItem(LSP,JSON.stringify(pedido))}catch{}});   // não perde o que está pendente
 let badgeN=-1;function updBadge(){const n=pend().length,b=$('pbadge');b.textContent=n;b.style.display=n?'':'none';
   if(badgeN>=0&&n>badgeN&&!document.documentElement.classList.contains('abr'))anima(b,[{transform:'scale(1)'},{transform:'scale(1.35)',offset:.4},{transform:'scale(1)'}],240,EASE_POP);badgeN=n}   // v92 (A4): o carrinho "pula" só quando entra item (nunca na abertura)
@@ -76,7 +92,7 @@ const CHEV='<svg class="ch" viewBox="0 0 24 24" width="18" height="18" fill="non
 function renderPed(){if(abrindo)return;   // v72: sem o relatório os cartões apareceriam como "fora do planograma"
 
  /* ⛔ Ruptura no CD acaba quando o CD manda: apareceu trânsito → tira a marca (o item segue o caminho normal: trânsito → para pedir/concluir) */
- {let mud=false;for(const x of pedido)if(x.rcd&&!x.done&&inTransit(x)){delete x.rcd;mud=true}if(mud)savePed()}
+ rcdConfere();   // v95: sai pelo trânsito (como antes) e também pela entrada no estoque
  updBadge();renderBan();   // badge e faixa acompanham a chave de falta no CD
  if(pedido.length&&!hintCounted){hintCounted=true;hintN++;try{localStorage.setItem(LSHINT,hintN)}catch{}}   // conta 1 vez por abertura do app
  const act0=pedido.filter(x=>!x.done&&!inTransit(x)&&!x.rcd),fcd=act0.filter(pedFaltaCD),act=act0.filter(x=>!pedFaltaCD(x)),
@@ -191,7 +207,7 @@ function openSheet(r){if(!r)return;fichaR=r;const kv=([a,b])=>`<div class="kv"><
  const sub=`${GLY[r._k]} ${sitLbl(r)}`;   // v74: só quando difere
  /* —— Resumo —— */
  const neg=r._e<0?(r._t>0?'<span class="ent">▼ negativo</span>':''):'';
- const selos=[r._sist?`<span class="ent e${esc(r._sist)}">Sist. ${esc(r._sist)} · ${esc(ENT[r._sist]||'')}</span>`:'',r.giro?`<span class="ent">Giro ${esc(r.giro)}${({A:' · rápido',B:' · médio',C:' · lento'})[giroR(r)]||''}</span>`:'',inPed(r.produto)?PEDBADGE:'',pedTag(r.produto),typeof rupDe==='function'&&rupDe(r)?'<span class="ent rcd">⛔ CD sem estoque</span>':'',neg,r._d?'<span class="ent">✓ feito</span>':''].filter(Boolean).join(' ');
+ const selos=[r._sist?`<span class="ent e${esc(r._sist)}">Sist. ${esc(r._sist)} · ${esc(ENT[r._sist]||'')}</span>`:'',r.giro?`<span class="ent">Giro ${esc(r.giro)}${({A:' · rápido',B:' · médio',C:' · lento'})[giroR(r)]||''}</span>`:'',inPed(r.produto)?PEDBADGE:'',pedTag(r.produto),neg,r._d?'<span class="ent">✓ feito</span>':''].filter(Boolean).join(' ');
  const aviso=(t,c,m)=>`<div class="fnote" style="--c:${c}"><b>${t}</b> ${m}</div>`;
  const sS=trReg.saiu[r.produto];
  const alerta=(r._k==='nd'&&r._e>0?aviso('Sem MDV.','var(--mu)','Vende pouco (MDV 0 no relatório) — sem como calcular a cobertura.')
@@ -251,7 +267,7 @@ const tP0=r=>transitLoaded&&r._t>0;
    trDias(r)>=0?['Lotes no trânsito',trLotesHtml(r)]:null,
    ['Última entrada',esc(dtTxt(r._ue,'sem registro'))],['Última venda',esc(dtTxt(r._uv,'sem venda registrada'))],
    ['Cobertura total (com o trânsito)',ctTxt==='—'?'—':ctTxt+' dias'],['Cobertura do relatório',r._c999?'999 no relatório (sem cálculo)':rcTxt?rcTxt+' dias':'—'],
-   ['Entrega',entTxt(r)],typeof rupDe==='function'&&rupDe(r)?['CD sem estoque',rupHtml(r)]:null,x0.rcd?['Ruptura CD confirmada',`em ${isoBr(x0.rcd)}${rcdDias(x0)>0?' · há '+rcdDias(x0)+' dia'+(rcdDias(x0)>1?'s':''):''}`]:null].filter(Boolean);
+   ['Entrega',entTxt(r)],x0.rcd?['Ruptura CD confirmada',`em ${isoBr(x0.rcd)}${rcdDias(x0)>0?' · há '+rcdDias(x0)+' dia'+(rcdDias(x0)>1?'s':''):''}${x0.rcdR&&typeof rupHtml==='function'&&rupDe(r)?' · pelo relatório do CD: '+rupHtml(r):x0.rcdR?' · pelo relatório do CD':''}`]:(s=>s?['Ruptura CD',`saiu em ${isoBr(s.d)} · ${RCD_POR[s.por]||s.por}`]:null)(rcdSaiu(r.produto))].filter(Boolean);
  /* —— Cadastro —— */
  const cad=[['Código · EAN',esc(r.produto)+(r.automacao?' · '+esc(r.automacao):'')],['Categoria',esc(String(r.categoria||'Sem categoria').split('->').join(' › '))],
    r._np?['Planograma','Fora do planograma']:['Planograma (cadastro)',`${esc(r.altura||'—')} × ${esc(r.largura||'—')} × ${esc(r.prof||'—')} = ${esc(r.total||f0(cap))} un`],
@@ -281,7 +297,7 @@ const tP0=r=>transitLoaded&&r._t>0;
  document.querySelectorAll('#sheetc [data-u]').forEach(b=>b.onclick=()=>{const u=b.dataset.u,novo=!inPed(r.produto)&&u;setUrg(r,u);
    toast(u?`${URG[u].t}${novo?' · adicionado ao pedido':''}`:'Urgência normal');closeSheet();aba()});
  if($('sh-trok'))$('sh-trok').onclick=()=>{delete trReg.saiu[r.produto];trDirty=true;trSalva();if(typeof trEnvia==='function')trEnvia();toast('Conferido — aviso removido');closeSheet();aba()};
- if($('sh-rcd2'))$('sh-rcd2').onclick=()=>{const x=pedItem(r.produto);if(x){x.rcd=today();savePed()}toast('⛔ Ruptura CD reconfirmada hoje');closeSheet();aba()};
+ if($('sh-rcd2'))$('sh-rcd2').onclick=()=>{const x=pedItem(r.produto);if(x){x.rcd=today();delete x.rcdR;delete x.rcdA;savePed()}toast('⛔ Ruptura CD reconfirmada hoje');closeSheet();aba()};
  if($('sh-rcd'))$('sh-rcd').onclick=()=>{const v=!(pedItem(r.produto)||{}).rcd,novo=v&&!inPed(r.produto);setRcd(r,v);
    toast(v?`⛔ Ruptura CD confirmada${novo?' · foi para o pedido':''}`:'Ruptura CD desfeita');closeSheet();aba()};
  $('sh-dep').onclick=()=>{const v=!depMap[r.produto];setDep(r.produto,v);toast(v?'Marcado para o depósito':'Desmarcado do depósito');closeSheet()};

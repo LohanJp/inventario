@@ -557,13 +557,14 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v94';
+const APP_VER='v95';
 const verNum=v=>parseInt(String(v||'').replace(/\D/g,''),10)||0;   // 'v9' < 'v45' < 'v100' (comparação numérica, não alfabética)
 function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  v95:['⛔ Ruptura do CD usa o mesmo Confirmar Ruptura CD do Pedido; sai sozinha pelo trânsito, pela entrada no estoque ou por um relatório novo sem o item'],
   v94:['⛔ Filtro “CD sem estoque” em Produtos (Filtros › Lista): mostra só os itens do relatório de Ruptura do CD'],
   v93:['⊘ Ruptura do CD (opcional): carregue o relatório de Pedido Reposição e os itens que o CD não atendeu aparecem na ficha como ⛔ CD sem estoque'],
   v92:['📊 Resumo começa pelos Alertas, com a tendência da ruptura; Histórico da ficha mostra se a venda caiu por falta de estoque, procura ou preço, e os padrões por dia da semana e parte do mês','🎨 Visual igual no iPhone e no Android, ícones novos (Depósito = armazém), telas vazias com próximo passo e animações leves (desligadas no modo reduzir movimento)'],

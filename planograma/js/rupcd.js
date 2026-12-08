@@ -7,7 +7,9 @@
    → liga no planograma pelo CÓDIGO do produto. Estoque/MDV/cobertura do arquivo NÃO são usados (o app já tem os da Cobertura).
 
    Cada departamento fica separado: carregar de novo a MERCEARIA troca só a MERCEARIA (se o arquivo não for mais velho que o guardado).
-   Por enquanto é só informação na ficha (selo "⛔ CD sem estoque" + linha no Movimento): não muda situação, contagens nem pedido. */
+   v95 — usa a MESMA marca do ⛔ Confirmar Ruptura CD (x.rcd no item do Pedido, pedido.js): cada item da lista que está no planograma
+   (Sist. 1 e sem trânsito, igual ao botão da ficha) vai para o grupo Ruptura CD do Pedido com a data do relatório. Relatório novo = reconfirma.
+   Saída: ver rcdSai/rcdConfere no pedido.js (trânsito, entrada no estoque, relatório novo sem o item, desconfirmar na mão). */
 
 /* RUP = {deps:{DEP:{date:'dd/mm/aaaa',hora,ped,cd,m:{codigo:[solic,atend,motivo('' = PRODUTO S/ ESTO)]}}}, name, savedAt, at, dirty} */
 let RUP=null;
@@ -35,43 +37,63 @@ function rupDe(r){if(!RUP||!r)return null;const k=zeros(r.produto);let x=null;
 const rupTot=()=>RUP?Object.values(RUP.deps).reduce((s,D)=>s+Object.keys(D.m).length,0):0;
 /* linha "CD sem estoque" da ficha */
 function rupHtml(r){const x=rupDe(r);if(!x)return'';
-  return`pedido de ${esc(x.date.slice(0,5))} · pediu ${f0(x.s)}, o CD atendeu ${f0(x.a)}${x.mot?' · '+esc(x.mot.toLowerCase()):''}`}
+  return`pediu ${f0(x.s)}, o CD atendeu ${f0(x.a)}${x.mot?' · '+esc(x.mot.toLowerCase()):''}`}
 
 function rupStatus(){const el=$('d-rup');if(!el)return;
   if(!RUP||!rupTot()){el.textContent='Não carregado · Pedido Reposição (itens que o CD não tem)';return}
   const ds=Object.keys(RUP.deps).sort(),pend=RUP.dirty?' · <span style="color:var(--am)">⏳ falta enviar</span>':'';
   el.innerHTML=`<b>✓ ${f0(rupTot())} itens</b> · `+ds.map(d=>`${esc(d.charAt(0)+d.slice(1).toLowerCase())} ${esc(String(RUP.deps[d].date||'').slice(0,5))}`).join(' · ')+pend}
+const rupPoda=()=>{const s=(RUP&&RUP.saiu)||{};for(const p in s)if(isoDias(s[p].d,today())>=RCD_SAIU_DIAS)delete s[p];return s};   // "saiu" só vale 7 dias
 const rupSave=()=>{if(idb&&RUP)idbSave({id:'rupcd',...RUP}).catch(()=>{})};
 async function rupRestaura(){try{const r=await idbGet('rupcd');if(r&&r.deps){const{id,...resto}=r;RUP=resto}}catch{}rupStatus()}
 
-async function loadRupFiles(files){busy(true,'Lendo a ruptura do CD…');const ok=[],ruim=[],velho=[];
+const rupIso=s=>{const m=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(s||'');return m?`${m[3]}-${m[2]}-${m[1]}`:''};
+/* um departamento do relatório → ⛔ Ruptura CD confirmada no Pedido (+ tira a marca dos itens desse departamento que não vieram mais) */
+function rupAplica(dep,D,st){const di=rupIso(D.date)||today(),ix=new Map();for(const r of byProd.values())ix.set(zeros(r.produto),r);
+  const tem=new Set(Object.keys(D.m));
+  for(const k of tem){const r=ix.get(k);if(!r){st.fora++;continue}
+    if(!isCD(r)||(transitLoaded&&r._t>0)){st.tr++;continue}              // mesma regra do botão ⛔ da ficha
+    const nunca=!pedido.some(y=>y.p===r.produto);let x=pedItem(r.produto);
+    if(!x){addPed(r,'',true);x=pedItem(r.produto);if(!x)continue;if(nunca)x.rcdA=1}
+    if(!x.rcd||x.rcd<=di){if(!x.rcd||x.rcdR)x.rcdR=dep;x.rcd=di}          // reconfirma com a data do relatório (nunca volta a data; confirmada na mão continua sua)
+    if(RUP&&RUP.saiu)delete RUP.saiu[r.produto];st.ok++}
+  const tira=new Set();
+  for(const x of pedido)if(x.rcd&&x.rcdR===dep&&!x.done&&!tem.has(zeros(x.p))&&di>=x.rcd){if(rcdSai(x,'rel',di))tira.add(x);st.sai++}
+  if(tira.size)pedido=pedido.filter(x=>!tira.has(x))}
+async function loadRupFiles(files){busy(true,'Lendo a ruptura do CD…');const ok=[],ruim=[],velho=[],novos=[];
   for(const f of files)try{const text=await readReport(f);if(!ehRupCD(text.slice(0,6000))){ruim.push(f.name);continue}
     const p=rupParse(text),ds=Object.keys(p);if(!ds.length){ruim.push(f.name);continue}
     const R=RUP||{deps:{}};
     for(const d of ds){const ant=R.deps[d];if(ant&&rupDia(ant.date)>rupDia(p[d].date)){velho.push(d);continue}
-      R.deps[d]=p[d];ok.push(`${d.charAt(0)+d.slice(1).toLowerCase()} ${f0(Object.keys(p[d].m).length)}`)}
+      R.deps[d]=p[d];if(!novos.includes(d))novos.push(d);ok.push(`${d.charAt(0)+d.slice(1).toLowerCase()} ${f0(Object.keys(p[d].m).length)}`)}
     RUP={...R,name:f.name,savedAt:new Date().toLocaleString('pt-BR'),at:R.at||0,dirty:R.dirty||ok.length>0}
   }catch{ruim.push(f.name)}
-  if(RUP&&ok.length){RUP.dirty=true;rupSave()}
+  const st={ok:0,fora:0,tr:0,sai:0};
+  if(RUP&&ok.length){for(const d of novos)rupAplica(d,RUP.deps[d],st);savePed();RUP.dirty=true;rupSave()}
   busy(false);rupStatus();
   const foi=ok.length?await rupAuto():false;rupStatus();
-  if(ok.length&&typeof derive==='function'){try{const s=document.querySelector('section.on');if(s)go(s.id.slice(2))}catch{}}
-  toast((ok.length?'⛔ Ruptura do CD: '+ok.join(' · ')+' itens'+(foi?' · enviado para a nuvem ✓':code()?' — sem internet: vai para a nuvem sozinho depois':''):'')
+  if(ok.length){try{const s=document.querySelector('section.on');if(s)go(s.id.slice(2))}catch{}}
+  toast((ok.length?`⛔ Ruptura do CD (${ok.join(' · ')}): ${f0(st.ok)} confirmadas no Pedido`+(st.sai?` · ${f0(st.sai)} saíram`:'')+(st.tr?` · ${f0(st.tr)} com trânsito ou fora da Sist. 1`:'')+(st.fora?` · ${f0(st.fora)} fora do planograma`:'')+(foi?' · nuvem ✓':code()?' — sem internet: vai para a nuvem sozinho depois':''):'')
     +(velho.length?(ok.length?' · ':'')+'Mais velho que o guardado: '+velho.join(', '):'')
     +(ruim.length?(ok.length||velho.length?' · ':'')+'Não reconheci: '+ruim.join(', ')+' (esperado: relatório de Pedido Reposição)':''))}
 $('f-rup').onchange=e=>{const fs=[...e.target.files];if(fs.length)loadRupFiles(fs);e.target.value=''};
 
 /* ── NUVEM: /planograma/{code}/rup = {at, d: RUP.deps em TEXTO (JSON)} — em texto para o Firebase não mexer nos códigos.
    Só envia o que foi carregado neste aparelho e ainda não foi; baixa só quando o carimbo mudou. */
-async function rupEnvia(c,now){if(!RUP||!RUP.dirty)return false;
-  const r=await cf(cuG(c,'rup'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({at:now,name:RUP.name||'',savedAt:RUP.savedAt||'',d:JSON.stringify(RUP.deps)})});if(!r.ok)throw Error('rup');
-  RUP.at=now;RUP.dirty=false;rupSave();return true}
-async function rupAuto(){const c=code();if(!c||!navigator.onLine||!RUP||!RUP.dirty)return false;
+async function rupEnvia(c,now){if(!RUP)return false;
+  if(!RUP.dirty){if(!RUP.sdirty)return false;                            // só mudou o "saiu": manda só ele, e só se a lista da nuvem é a mesma deste aparelho
+    const at=await cf(cu(c,'rup/at')).then(r=>r.json()).catch(()=>undefined);if(at===undefined)throw Error('rup');
+    if(at&&at!==RUP.at){RUP.sdirty=false;rupSave();return false}
+    const r=await cf(cuG(c,'rup'),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({at:now,s:JSON.stringify(rupPoda())})});if(!r.ok)throw Error('rup');
+    RUP.at=now;RUP.sdirty=false;rupSave();return true}
+  const r=await cf(cuG(c,'rup'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({at:now,name:RUP.name||'',savedAt:RUP.savedAt||'',d:JSON.stringify(RUP.deps),s:JSON.stringify(rupPoda())})});if(!r.ok)throw Error('rup');
+  RUP.at=now;RUP.dirty=false;RUP.sdirty=false;rupSave();return true}
+async function rupAuto(){const c=code();if(!c||!navigator.onLine||!RUP||!(RUP.dirty||RUP.sdirty))return false;
   try{return await rupEnvia(c,Date.now())}catch{return false}}
 async function rupSync(c){await rupAuto();const at=await cf(cu(c,'rup/at')).then(r=>r.json()).catch(()=>null);
-  if(!at||(RUP&&(RUP.dirty||RUP.at===at)))return false;
-  const v=await cf(cu(c,'rup')).then(r=>r.json()).catch(()=>null);let deps=null;try{deps=v&&typeof v.d==='string'?JSON.parse(v.d):null}catch{}
+  if(!at||(RUP&&(RUP.dirty||RUP.sdirty||RUP.at===at)))return false;
+  const v=await cf(cu(c,'rup')).then(r=>r.json()).catch(()=>null);let deps=null,saiu={};try{deps=v&&typeof v.d==='string'?JSON.parse(v.d):null;saiu=v&&typeof v.s==='string'?JSON.parse(v.s)||{}:{}}catch{}
   if(!deps||typeof deps!=='object')return false;
-  RUP={deps,name:v.name||'nuvem',savedAt:v.savedAt||'',at:v.at,dirty:false};rupSave();rupStatus();
+  RUP={deps,saiu,name:v.name||'nuvem',savedAt:v.savedAt||'',at:v.at,dirty:false};rupSave();rupStatus();
   try{const s=document.querySelector('section.on');if(s&&s.id!=='t-data')go(s.id.slice(2))}catch{}
   return true}
