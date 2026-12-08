@@ -234,12 +234,12 @@ $('h-ring').setAttribute('role','button');
 $('kpis').onclick=e=>{const b=e.target.closest('.kpi');if(!b)return;const k=b.dataset.k;F={chip:k==='tr'?'trans':k==='rcd'?'cd':k,cat:'',q:'',sort:k==='crit'||k==='rcd'||k==='top'?'mdv_d':k==='ok'?'nome':'cobt',ent:hSist,src:'kpi'};$('q').value='';go('prod')};   // Crítico abre do maior MDV para o menor   // a lista bate com o número tocado (todas ou só Sist. 1)
 $('cats').onclick=e=>{const b=e.target.closest('.bar');if(!b)return;F={chip:'alert',cat:b.dataset.c,q:'',sort:'cobt',ent:hSist,src:'cat'};$('q').value='';go('prod')};
 /* ═══ PRODUTOS ═══ */
-const CHIPS=[['all','Todos'],['cd','Ruptura CD','warn'],['dep','Depósito'],['alert','Alertas'],['rup','Ruptura loja'],['crit','Crítico'],['aten','Atenção'],['ok','Saudável'],['sg','Sem giro'],['top','Top em risco'],['nd','Sem MDV'],['trans','Em trânsito'],['pend','Pendentes'],['done','Feitos']];
-const CHIP_C={top:'var(--fire-t)',rup:'var(--cr)',crit:'var(--crit)',aten:'var(--am)',ok:'var(--ok)',sg:'var(--sg)',nd:'var(--mu)',alert:'var(--cr)',cd:'var(--rcd)',trans:'var(--in)',dep:'var(--dep)',done:'var(--ok)'};   // m4 (v91): Depósito = ardósia (--dep) em todo lugar
+const CHIPS=[['all','Todos'],['cd','Ruptura CD','warn'],['dep','Depósito'],['alert','Alertas'],['rup','Ruptura loja'],['crit','Crítico'],['aten','Atenção'],['ok','Saudável'],['sg','Sem giro'],['top','Top em risco'],['nd','Sem MDV'],['trans','Em trânsito'],['pend','Pendentes'],['done','Feitos'],['cdx','CD sem estoque']];
+const CHIP_C={top:'var(--fire-t)',rup:'var(--cr)',crit:'var(--crit)',aten:'var(--am)',ok:'var(--ok)',sg:'var(--sg)',nd:'var(--mu)',alert:'var(--cr)',cd:'var(--rcd)',trans:'var(--in)',dep:'var(--dep)',done:'var(--ok)',cdx:'var(--cr)'};   // m4 (v91): Depósito = ardósia (--dep) em todo lugar
 /* 🔎 itens do pedido marcados para procurar no depósito (atualizado a cada renderList) */
 const LSDEP='planograma_dep';let depMap={};try{(JSON.parse(localStorage.getItem(LSDEP)||'[]')||[]).forEach(k=>{if(k)depMap[k]=true})}catch{}   // ⚠ precisa vir ANTES de refreshDep: a Oferta do dia chama refreshDep() na abertura
 let DEP=new Set();function refreshDep(){DEP=new Set(Object.keys(depMap))}
-const FORD=['all','rup','cd','crit','aten','ok','sg','nd','top','trans','alert','pend','done','dep'];
+const FORD=['all','rup','cd','crit','aten','ok','sg','nd','top','trans','alert','pend','done','dep','cdx'];
 const FLT_SHORT={dep:'Depósito',all:'Situação'};
 const FLT_SIT=new Set(['all','rup','cd','crit','aten','ok','sg','nd','top']);   // D14: grupo "Situação" da folha de Filtros (o resto vai para "Lista")
 /* lista virtual do Framework7: só os cartões visíveis existem na tela (9 mil itens sem travar) */
@@ -528,14 +528,14 @@ const giroOk=(r,g=F.giro)=>!g||giroR(r)===g;
 const catOk=r=>!F.cat||r.categoria===F.cat||(r.categoria||'').startsWith(F.cat+'->');   // nível pai inclui os filhos
 /* v61: os filtros "Esconder Ruptura CD" e "também os em trânsito" valem em TODA lista (na v60 paravam de agir com uma situação
    escolhida, e o botão parecia quebrado). Só o Resumo ignora os filtros; quando a lista esconde algo, o contador avisa quanto. */
-const SIT_CH=new Set(['cd','trans']);   // na lista "Em trânsito" o filtro de trânsito não age (senão ela ficaria vazia)
+const SIT_CH=new Set(['cd','trans','cdx']);   // v94: "CD sem estoque" mostra a lista inteira do relatório, mesmo com "Esconder Ruptura CD" · na lista "Em trânsito" o filtro de trânsito não age (senão ela ficaria vazia)
 function passesChip(r,ch=F.chip,ignNoCD){
   return (ignNoCD||SIT_CH.has(ch)||ch==='dep'||!hideCD(r))&&
     (ch==='all'||ch===r._k||
     (ch==='alert'&&(r._k==='rup'||r._k==='crit'))||
     (ch==='trans'&&r._t>0)||(ch==='pend'&&!r._d)||
     (ch==='done'&&r._d)||
-    (ch==='cd'&&cdRisk(r))||(ch==='top'&&emRisco(r))||(ch==='dep'&&DEP.has(r.produto)));}
+    (ch==='cd'&&cdRisk(r))||(ch==='top'&&emRisco(r))||(ch==='dep'&&DEP.has(r.produto))||(ch==='cdx'&&typeof rupDe==='function'&&!!rupDe(r)));}
 function buildCatTree(){const counts={};
   allRecords.forEach(r=>{if(!(dChip(r)&&dEnt(r)&&cobPass(r,D.cob)))return;const segs=(r.categoria||'').split('->');
     for(let i=1;i<=segs.length;i++){const k=segs.slice(0,i).join('->');counts[k]=(counts[k]||0)+1}});
@@ -594,10 +594,10 @@ function fltCounts(){
   $('flt-clear').hidden=!(D.chip!=='all'||D.cat||(D.ent||'')!==ENT0||D.noCD||D.d111||D.capx||D.giro||cobOn(D.cob)||(!D.limpou&&F.cadx))}   // m11: some de vez (antes visibility:hidden deixava um buraco)
 function renderFlt(){refreshDep();
   const btn=c=>{   // v65: mesma ordem do Resumo
-    const g=c[0]==='dep'?ico('dep',14):GLH(c[0])||(c[2]?ic(c[2],13):'');   // v92: glifo desenhado (GLH) e Depósito = armazém   // v73: Ruptura CD com ⊘ como no Resumo (⚠ parecia o ▲ de Crítico)
+    const g=c[0]==='dep'?ico('dep',14):c[0]==='cdx'?'⛔':GLH(c[0])||(c[2]?ic(c[2],13):'');   // v92: glifo desenhado (GLH) e Depósito = armazém   // v73: Ruptura CD com ⊘ como no Resumo (⚠ parecia o ▲ de Crítico)
     return `<button type="button" class="fs-s${D.chip===c[0]?' on':''}" data-c="${c[0]}" style="--c:${CHIP_C[c[0]]||'var(--tx)'}"><b>${g?`<i>${g}</i>`:''}${c[0]==='rup'&&D.ent!=='1'?'Ruptura':c[1]}</b><small></small></button>`};
   /* D14 (v91): dois grupos — "Situação" (as situações + 🔥) e "Lista" (recortes que não são situação) */
-  const chs=CHIPS.slice().sort((a,b)=>FORD.indexOf(a[0])-FORD.indexOf(b[0])).filter(c=>c[0]!=='trans'||transitLoaded);
+  const chs=CHIPS.slice().sort((a,b)=>FORD.indexOf(a[0])-FORD.indexOf(b[0])).filter(c=>(c[0]!=='trans'||transitLoaded)&&(c[0]!=='cdx'||(typeof rupTot==='function'&&rupTot()>0)));
   const sit=chs.filter(c=>FLT_SIT.has(c[0])).map(btn).join(''),lst=chs.filter(c=>!FLT_SIT.has(c[0])).map(btn).join('');
   const op=D.cob?D.cob.op:'',dd=D.cob&&Number.isFinite(D.cob.d)?D.cob.d:'';
   $('flt-list').innerHTML=`<h5>Situação</h5><div class="fs-grid">${sit}</div><h5>Lista</h5><div class="fs-grid">${lst}</div>
