@@ -240,7 +240,7 @@ async function loadFromCloud(c,fundo){
     cloudErr=cerr;cloudBadge();                                       // erro de conexão vira o ícone ⚠ no topo (antes era um aviso no meio da tela)
     if(!pi||!pi.total){if(!fundo)busy(false);return false}
     const sigAntes=fundo?liveSig():'';
-    prcSync(c).catch(()=>{});trSync(c).catch(()=>{});                                        // preços (opcional): confere em paralelo, sem segurar a abertura
+    prcSync(c).catch(()=>{});if(typeof rupSync==='function')rupSync(c).catch(()=>{});trSync(c).catch(()=>{});                                        // preços (opcional): confere em paralelo, sem segurar a abertura
     const estqNovo=await syncEstoque(c,ei);                          // antes de montar a tela, para o MDV/cobertura já virem certos
     const loc=fundo&&bootCur&&bootCur.records===planoRecs?bootCur:idb?await idbGet('current').catch(()=>null):null;   // já tem esta versão neste aparelho? (v72: na conferência usa o que a abertura já leu)
     const pm=pi.meta||{filial:pi.filial,date:pi.date,hora:''};
@@ -530,6 +530,7 @@ let bootCur=null,bootEst=null;   // o que a abertura leu do aparelho (a conferê
 async function depoisDeAbrir(c,semNuvem){
   abrTxt('Abrindo preços…',.8);await ceder();dgM('preços: começou');
   try{await prcRestaura()}catch{}
+  try{if(typeof rupRestaura==='function')await rupRestaura()}catch{}
   dgM('preços: restaurados');await ceder();homeEspera=false;document.documentElement.classList.remove('resw');if(curTab==='home'){renderHome();dgM('Resumo desenhado (último)')}if(typeof dgFecha==='function')setTimeout(dgFecha,8000);   // ⏱ v89: fecha o relatório 8 s depois (pega os travamentos logo após abrir)
   abrTxt(null,1);setTimeout(()=>{$('abr-bar').classList.add('fim');renderFresh()},350);
   if(c&&!semNuvem)setTimeout(()=>idle(()=>{startSSE(c);loadFromCloud(c,true).catch(()=>{}).then(()=>{dgM('nuvem conferida em segundo plano');if(typeof dgFecha==='function')dgFecha();agendaEnvio(2500)})}),1200);   // v85: depois da conferência, sobe o que ficou pendente   // só baixa relatório se a nuvem tiver um NOVO; pedido/concluídos vêm sempre
@@ -556,13 +557,14 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v92';
+const APP_VER='v93';
 const verNum=v=>parseInt(String(v||'').replace(/\D/g,''),10)||0;   // 'v9' < 'v45' < 'v100' (comparação numérica, não alfabética)
 function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  v93:['⊘ Ruptura do CD (opcional): carregue o relatório de Pedido Reposição e os itens que o CD não atendeu aparecem na ficha como ⛔ CD sem estoque'],
   v92:['📊 Resumo começa pelos Alertas, com a tendência da ruptura; Histórico da ficha mostra se a venda caiu por falta de estoque, procura ou preço, e os padrões por dia da semana e parte do mês','🎨 Visual igual no iPhone e no Android, ícones novos (Depósito = armazém), telas vazias com próximo passo e animações leves (desligadas no modo reduzir movimento)'],
   v91:['✨ Revisão da interface por especialistas em texto e design: textos mais curtos e iguais em todo o app, contraste melhor no tema claro, filtro ligado à vista em Produtos, preço da ficha sem rolar, Pedido e Resumo mais compactos, Filtros em grupos','🔥 Top em risco (antigo Mais vendidos em risco) virou um cartão da Situação dos produtos: itens de giro A ou B em ruptura ou crítico — toque para ver em Produtos, do maior MDV para o menor'],
   v90:['⚡ Abertura mais rápida: Produtos primeiro, Resumo por último; Panfleto, Lâmina e Oferta só quando abrir a aba Anexos','🧹 Saíram o “Para fazer hoje” e os selos de anexos nos cartões'],

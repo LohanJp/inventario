@@ -51,22 +51,23 @@ $('f-multi').onchange=async e=>{const fs=[...e.target.files];e.target.value='';c
 async function carregaVarios(fs,auto){
   for(let i=0;i<300&&typeof abrindo!=='undefined'&&abrindo;i++)await new Promise(r=>setTimeout(r,200));   // v85: Alt+R durante a abertura
   if(auto)titulo('⏳ Carregando relatórios');
-  const g={j:[],p:[],c:[],t:[],$:[]};
+  const g={j:[],p:[],c:[],t:[],r:[],$:[]};
   for(const f of fs){if(/\.json$/i.test(f.name)){g.j.push(f);continue}
     let t='';try{t=decodeBuf(await f.slice(0,6000).arrayBuffer())}catch{}
-    g[/listaplanograma|Relatorio de Planograma/i.test(t)?'p':/Qt\.Transito/i.test(t)?'t':/Vda 12 meses/i.test(t)?'c':'$'].push(f)}
+    g[/listaplanograma|Relatorio de Planograma/i.test(t)?'p':/Qt\.Transito/i.test(t)?'t':/Vda 12 meses/i.test(t)?'c':typeof ehRupCD==='function'&&ehRupCD(t)?'r':'$'].push(f)}
   const livre=()=>new Promise(r=>{const i=setInterval(()=>{if(!busyT&&!busyH&&!$('load').classList.contains('on')){clearInterval(i);setTimeout(r,900)}},150)});   // espera o leitor terminar (e o aviso dele aparecer)
   const fake=f=>({target:{files:[f],value:''}});
   if(g.j[0]){$('f-plano').onchange(fake(g.j[0]));await livre()}
   if(g.p[0]){$('f-plano').onchange(fake(g.p[0]));await livre()}
   if(g.c[0]){await loadCobFile(g.c[0]);await livre()}
   if(g.t[0]){$('f-trans').onchange(fake(g.t[0]));await livre()}
+  if(g.r.length&&typeof loadRupFiles==='function'){await loadRupFiles(g.r);if(auto)await livre()}
   if(g.$.length&&typeof loadPrecoFiles==='function'){await loadPrecoFiles(g.$);if(auto)await livre()}
   if(!auto)return;
   if(!planoRecs.length)return titulo('⚠ Nenhum planograma carregado',120000);
   if(!navigator.onLine)return titulo('⚠ Sem internet — relatórios carregados, falta enviar',120000);
   titulo('⏳ Enviando para a nuvem');
-  try{await $('b-up').onclick();await livre();if(typeof prcAuto==='function')await prcAuto()}catch{}
+  try{await $('b-up').onclick();await livre();if(typeof prcAuto==='function')await prcAuto();if(typeof rupAuto==='function')await rupAuto()}catch{}
   const falta=[relNovo.p&&'planograma',relNovo.c&&'cobertura',relNovo.t&&'trânsito'].filter(Boolean);
   titulo(falta.length?'⚠ Falta enviar: '+falta.join(', '):'✓ Relatórios enviados',120000)}
 /* ═══ TRÂNSITO: DESDE QUANDO (nov/2026) ═══ o relatório de Trânsito só traz a quantidade, sem data. Aqui o app anota o dia em que
@@ -159,7 +160,7 @@ $('theme-seg').onclick=e=>{const b=e.target.closest('button');if(b)applyTheme(b.
 let _th='auto';try{_th=localStorage.getItem('planograma_theme')||'auto'}catch{}applyTheme(_th);
 function renderData(){renderFresh();if(typeof mostraVersao==='function')mostraVersao();const n=planoRecs.length;
  $('d-plano').innerHTML=n?`<b>✓ ${esc(String(currentMeta.date||'').slice(0,5))}</b> · ${f0(n)} produtos · ${esc(savedInfo?.name||'')}`:'Não carregado';
- prcStatus();
+ prcStatus();if(typeof rupStatus==='function')rupStatus();
  $('d-trans').innerHTML=transitLoaded?`<b>✓ ${esc(String(transitMeta&&transitMeta.date||'').slice(0,5)||'Carregado')}</b> · ${pl(Object.keys(transitMap).length,'item','itens')}`:'Não carregado';cloudInfo()}
 $('b-clear').onclick=()=>{if(confirm('Limpar todos os feitos? Os itens voltam a ficar pendentes.')){lsClear();derive();toast('Feitos limpos')}};
 
@@ -169,7 +170,8 @@ function buildBackup(){return{app:'planograma',version:2,exportedAt:new Date().t
  records:planoRecs.map(rawRec),transit:transitLoaded?transitMap:null,transitMeta:transitMeta||null,
  estoque:estoqueLoaded?{map:estoqueMap,meta:estoqueMeta||null}:null,
  done:[...doneSet],pedido,dep:Object.keys(depMap),prefs:{},anexos:anexosBackup(),trreg:trReg,
- precos:PRC.p||PRC.c?{p:PRC.p?{map:PRC.p.map,name:PRC.p.name,savedAt:PRC.p.savedAt}:null,c:PRC.c?{map:PRC.c.map,meta:PRC.c.meta||null,name:PRC.c.name,savedAt:PRC.c.savedAt}:null}:null}}
+ precos:PRC.p||PRC.c?{p:PRC.p?{map:PRC.p.map,name:PRC.p.name,savedAt:PRC.p.savedAt}:null,c:PRC.c?{map:PRC.c.map,meta:PRC.c.meta||null,name:PRC.c.name,savedAt:PRC.c.savedAt}:null}:null,
+ rupcd:RUP&&RUP.deps?{deps:RUP.deps,name:RUP.name||'',savedAt:RUP.savedAt||''}:null}}
 /* anexos no backup (nov/2026): Panfleto, Ofertas e Lâminas dos 7 dias — antes o .json voltava sem eles */
 function anexosBackup(){const a={of:{},pf:{}};
   if(encSrc&&encItems.length){a.enc={name:encSrc.name,kind:encSrc.kind,items:encItems,hdr:encSrc.hdr??-1,savedAt:encSavedAt,per:encPer};
@@ -203,7 +205,8 @@ function nuvemToBackup(n){const D=n.dados||{},P=D.plano||{},E=D.estq||{},T=D.tra
     anexos:{enc:D.enc&&D.enc.data,of:D.of||{},pf:D.pf||{},live:{enc:L.enc,of:L.of,pf:L.pf}},
     trreg:(()=>{const R=D.trreg||{};let v=null;try{v=typeof R.data==='string'?JSON.parse(R.data):R.data}catch{}return v&&v.reg?{reg:v.reg,saiu:v.saiu||{},last:R.last||''}:null})(),   // v83: datas do trânsito
     precos:(()=>{const R=D.prc||{},I=R.info||{},o={};for(const k of['p','c']){let m=null;try{m=typeof R[k]==='string'?JSON.parse(R[k]):R[k]}catch{}   // v83: preços (antes se perdiam ao importar)
-      if(m&&typeof m==='object')o[k]={map:m,name:(I[k]&&I[k].name)||'nuvem',meta:(I[k]&&I[k].meta)||null,savedAt:(I[k]&&I[k].savedAt)||''}}return o.p||o.c?o:null})()}}
+      if(m&&typeof m==='object')o[k]={map:m,name:(I[k]&&I[k].name)||'nuvem',meta:(I[k]&&I[k].meta)||null,savedAt:(I[k]&&I[k].savedAt)||''}}return o.p||o.c?o:null})(),
+    rupcd:(()=>{const R=D.rup||{};let d=null;try{d=typeof R.d==='string'?JSON.parse(R.d):null}catch{}return d&&typeof d==='object'?{deps:d,name:R.name||'nuvem',savedAt:R.savedAt||''}:null})()}}
 async function importBackup(text,fname){try{let b=JSON.parse(text);if(b&&b.app==='planograma-nuvem')b=nuvemToBackup(b);if(b.app!=='planograma'||!Array.isArray(b.records))throw 0;
  const meta=b.meta||{};
  if(!b.transit){transitMap={};transitLoaded=false;transitMeta=null;if(idb)idbSave({id:'transitmeta',meta:null}).catch(()=>{})}   // backup sem Trânsito: não mistura com o Trânsito antigo do aparelho
@@ -214,6 +217,7 @@ async function importBackup(text,fname){try{let b=JSON.parse(text);if(b&&b.app==
    $('cob-status').innerHTML=cobStatusTxt(fname)}
  if(b.trreg&&b.trreg.reg&&(b.trreg.last||'')>=(trReg.last||'')){trReg={reg:b.trreg.reg||{},saiu:b.trreg.saiu||{},last:b.trreg.last||''};trDirty=true;trSalva()}   // datas do trânsito vêm junto no backup
  if(b.precos&&typeof b.precos==='object'){for(const k of['p','c']){const x=b.precos[k];if(x&&x.map&&typeof x.map==='object'){PRC[k]={...x,at:0,dirty:true};prcSave(k)}}prcStatus()}   // Preços vêm junto no backup
+ if(b.rupcd&&b.rupcd.deps&&typeof b.rupcd.deps==='object'&&typeof rupSave==='function'){RUP={...b.rupcd,at:0,dirty:true};rupSave();rupStatus()}   // v93: Ruptura do CD vem junto no backup
  await loadRecords(b.records,meta,b.name||fname,b.transit||null,true);
  try{localStorage.setItem(lsKeyFor(meta.filial||'',meta.date||''),JSON.stringify(b.done||[]));lsLoad();cloudWriteDone();derive();if(Array.isArray(b.pedido)){pedido=b.pedido;savePed()}if(Array.isArray(b.dep)){depMap={};b.dep.forEach(k=>{if(k)depMap[k]=true});saveDep()}renderHome()}catch{}
  let nax=0;try{nax=await restauraAnexos(b.anexos);if(nax){derive();renderHome()}}catch{}

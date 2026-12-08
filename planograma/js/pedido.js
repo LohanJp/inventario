@@ -191,7 +191,7 @@ function openSheet(r){if(!r)return;fichaR=r;const kv=([a,b])=>`<div class="kv"><
  const sub=`${GLY[r._k]} ${sitLbl(r)}`;   // v74: só quando difere
  /* —— Resumo —— */
  const neg=r._e<0?(r._t>0?'<span class="ent">▼ negativo</span>':''):'';
- const selos=[r._sist?`<span class="ent e${esc(r._sist)}">Sist. ${esc(r._sist)} · ${esc(ENT[r._sist]||'')}</span>`:'',r.giro?`<span class="ent">Giro ${esc(r.giro)}${({A:' · rápido',B:' · médio',C:' · lento'})[giroR(r)]||''}</span>`:'',inPed(r.produto)?PEDBADGE:'',pedTag(r.produto),neg,r._d?'<span class="ent">✓ feito</span>':''].filter(Boolean).join(' ');
+ const selos=[r._sist?`<span class="ent e${esc(r._sist)}">Sist. ${esc(r._sist)} · ${esc(ENT[r._sist]||'')}</span>`:'',r.giro?`<span class="ent">Giro ${esc(r.giro)}${({A:' · rápido',B:' · médio',C:' · lento'})[giroR(r)]||''}</span>`:'',inPed(r.produto)?PEDBADGE:'',pedTag(r.produto),typeof rupDe==='function'&&rupDe(r)?'<span class="ent rcd">⛔ CD sem estoque</span>':'',neg,r._d?'<span class="ent">✓ feito</span>':''].filter(Boolean).join(' ');
  const aviso=(t,c,m)=>`<div class="fnote" style="--c:${c}"><b>${t}</b> ${m}</div>`;
  const sS=trReg.saiu[r.produto];
  const alerta=(r._k==='nd'&&r._e>0?aviso('Sem MDV.','var(--mu)','Vende pouco (MDV 0 no relatório) — sem como calcular a cobertura.')
@@ -251,7 +251,7 @@ const tP0=r=>transitLoaded&&r._t>0;
    trDias(r)>=0?['Lotes no trânsito',trLotesHtml(r)]:null,
    ['Última entrada',esc(dtTxt(r._ue,'sem registro'))],['Última venda',esc(dtTxt(r._uv,'sem venda registrada'))],
    ['Cobertura total (com o trânsito)',ctTxt==='—'?'—':ctTxt+' dias'],['Cobertura do relatório',r._c999?'999 no relatório (sem cálculo)':rcTxt?rcTxt+' dias':'—'],
-   ['Entrega',entTxt(r)],x0.rcd?['Ruptura CD confirmada',`em ${isoBr(x0.rcd)}${rcdDias(x0)>0?' · há '+rcdDias(x0)+' dia'+(rcdDias(x0)>1?'s':''):''}`]:null].filter(Boolean);
+   ['Entrega',entTxt(r)],typeof rupDe==='function'&&rupDe(r)?['CD sem estoque',rupHtml(r)]:null,x0.rcd?['Ruptura CD confirmada',`em ${isoBr(x0.rcd)}${rcdDias(x0)>0?' · há '+rcdDias(x0)+' dia'+(rcdDias(x0)>1?'s':''):''}`]:null].filter(Boolean);
  /* —— Cadastro —— */
  const cad=[['Código · EAN',esc(r.produto)+(r.automacao?' · '+esc(r.automacao):'')],['Categoria',esc(String(r.categoria||'Sem categoria').split('->').join(' › '))],
    r._np?['Planograma','Fora do planograma']:['Planograma (cadastro)',`${esc(r.altura||'—')} × ${esc(r.largura||'—')} × ${esc(r.prof||'—')} = ${esc(r.total||f0(cap))} un`],
