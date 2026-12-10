@@ -22,6 +22,8 @@ function readFile(file,cb,enc){const r=new FileReader();
 $('f-plano').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value='';busy(true,'Lendo arquivo…',true);
  if(/\.json$/i.test(f.name))readFile(f,t=>importBackup(t,f.name),'utf-8');
  else readFile(f,async t=>{await tick();const p=parseFile(t);if(!p.records.length){busy(false);return toast('Nenhum produto encontrado no arquivo')}
+  const fa=lojaNum(),fn=filialNum('Filial: '+(p.meta.filial||''));
+  if(fa&&fn&&fa!==fn&&!confirm(`Este planograma é da filial ${fn}, e o app está com a ${fa}. Trocar de loja mesmo assim?`)){busy(false);return toast('Nada foi trocado')}   // v1.1
   const chaveAntes=lsKey,metaAntes=currentMeta;
   await loadRecords(p.records,p.meta,f.name,null,true);setRelNovo('p',true);const novoDia=diaNovo(chaveAntes,metaAntes,p.meta);const had=novoDia?doneSet.size:0;if(had){lsClear();derive();renderHome()}   // relatório novo: concluídos recomeçam do zero
   /* planograma de OUTRO dia: zera também os concluídos guardados na NUVEM (antes os "feitos" de ontem voltavam na 1ª sincronização).
@@ -31,10 +33,11 @@ $('f-plano').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value=
   busy(false);toast(f0(p.records.length)+' produtos carregados'+(had||nPc?' · feitos de ontem limpos':'')+warnTxt())},'latin1')};
 $('f-trans').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value='';busy(true,'Lendo trânsito…');
  readFile(f,async t=>{if(!/Qt\.Transito/i.test(t.slice(0,6000))){busy(false);return toast('Este arquivo não é o relatório de Trânsito — nada foi trocado')}   // relatório no lugar errado estragava os números em silêncio
-  const tm=parseTransitFile(t);if(!Object.keys(tm).length){busy(false);return toast('Nenhum produto lido no Trânsito — confira o arquivo')}
+  const fo=outraFilial(t);if(fo){busy(false);return toast(`Este Trânsito é da filial ${fo}, não da ${lojaNum()} — nada foi trocado`)}
+  const tmAnt=transitMeta,tm=parseTransitFile(t);if(!Object.keys(tm).length){transitMeta=tmAnt;busy(false);return toast('Nenhum produto lido no Trânsito — nada foi trocado, confira o arquivo')}   // v1.1: relatório vazio não troca mais a data
   transitMap=tm;transitLoaded=true;setRelNovo('t',true);if(idb&&transitMeta)idbSave({id:'transitmeta',meta:transitMeta}).catch(()=>{});derive();trAtualiza();
   if(idb){try{const rec=await idbGet('current');if(rec){rec.transit=transitMap;await idbSave(rec)}}catch{}}
-  busy(false);renderAtual();toast('Trânsito carregado — '+f0(Object.keys(transitMap).length)+' itens')},'latin1')};
+  busy(false);renderAtual();renderFresh();toast('Trânsito carregado — '+f0(Object.keys(transitMap).length)+' itens')},'latin1')};
 /* ═══ v66 — UM BOTÃO SÓ: escolhe todos os relatórios do dia de uma vez; cada arquivo é reconhecido pelo cabeçalho e entregue
    ao mesmo leitor de antes (as entradas antigas continuam existindo, só sem botão). Ordem: Planograma → Cobertura → Trânsito → Preços. ═══ */
 /* v68 — ATALHO Alt+R (computador, pensado para o AutoHotkey): vai para Dados e abre a janela de arquivos; ao terminar de carregar ENVIA para a nuvem sozinho.
@@ -48,13 +51,20 @@ $('f-multi').addEventListener('cancel',()=>{if(autoUp){autoUp=false;titulo(TIT0)
 $('f-multi').onchange=async e=>{const fs=[...e.target.files];e.target.value='';const auto=autoUp;autoUp=false;if(!fs.length){if(auto)titulo(TIT0);return}
   multiCarregando=true;try{await carregaVarios(fs,auto)}finally{multiCarregando=false}
   if(!auto)agendaEnvio(1200)};   // v85: anexou pelo botão → sobe sozinho como no Alt+R
+const cabTs=t=>{const d=/(\d\d)\/(\d\d)\/(\d{4})/.exec(t||''),h=/(\d\d):(\d\d):(\d\d)/.exec(t||'');return d?+(d[3]+d[2]+d[1]+(h?h[1]+h[2]+h[3]:'000000')):0};
+/* v1.1 — FILIAL: relatório de outra loja é recusado (antes entrava e misturava os números). Só compara quando o cabeçalho traz "Filial". */
+const filialNum=s=>{const m=/Filial:?\s*0*(\d{1,4})\b/i.exec(s||'');return m?+m[1]:0};
+const lojaNum=()=>{const m=/^\s*0*(\d{1,4})\b/.exec((currentMeta&&currentMeta.filial)||'');return m?+m[1]:0};
+function outraFilial(t){const a=lojaNum(),b=filialNum(String(t||'').slice(0,3000));return a&&b&&a!==b?b:0}
 async function carregaVarios(fs,auto){
   for(let i=0;i<300&&typeof abrindo!=='undefined'&&abrindo;i++)await new Promise(r=>setTimeout(r,200));   // v85: Alt+R durante a abertura
   if(auto)titulo('⏳ Carregando relatórios');
-  const g={j:[],p:[],c:[],t:[],r:[],$:[]};
+  const g={j:[],p:[],c:[],t:[],r:[],$:[]},cab=new Map(),pulados=[];
   for(const f of fs){if(/\.json$/i.test(f.name)){g.j.push(f);continue}
-    let t='';try{t=decodeBuf(await f.slice(0,6000).arrayBuffer())}catch{}
+    let t='';try{t=decodeBuf(await f.slice(0,6000).arrayBuffer())}catch{}cab.set(f,t);
     g[/listaplanograma|Relatorio de Planograma/i.test(t)?'p':/Qt\.Transito/i.test(t)?'t':/Vda 12 meses/i.test(t)?'c':typeof ehRupCD==='function'&&ehRupCD(t)?'r':'$'].push(f)}
+  /* v1.1: dois arquivos do MESMO tipo → fica o de data/hora mais nova do cabeçalho (antes entrava o 1º da lista, às vezes o velho, sem aviso) */
+  for(const k of ['p','c','t'])if(g[k].length>1){g[k].sort((a,b)=>cabTs(cab.get(b))-cabTs(cab.get(a)));pulados.push(...g[k].slice(1).map(f=>f.name));g[k]=g[k].slice(0,1)}
   const livre=()=>new Promise(r=>{const i=setInterval(()=>{if(!busyT&&!busyH&&!$('load').classList.contains('on')){clearInterval(i);setTimeout(r,900)}},150)});   // espera o leitor terminar (e o aviso dele aparecer)
   const fake=f=>({target:{files:[f],value:''}});
   if(g.j[0]){$('f-plano').onchange(fake(g.j[0]));await livre()}
@@ -63,6 +73,8 @@ async function carregaVarios(fs,auto){
   if(g.t[0]){$('f-trans').onchange(fake(g.t[0]));await livre()}
   if(g.r.length&&typeof loadRupFiles==='function'){await loadRupFiles(g.r);if(auto)await livre()}
   if(g.$.length&&typeof loadPrecoFiles==='function'){await loadPrecoFiles(g.$);if(auto)await livre()}
+  if(pulados.length)toast('Mais de um relatório do mesmo tipo: fiquei com o mais novo · ignorados: '+pulados.join(', '));
+  renderFresh();   // v1.1: datas do topo e aviso de "dias diferentes" já certos ao terminar (antes ficava "Trânsito —" até trocar de aba)
   if(!auto)return;
   if(!planoRecs.length)return titulo('⚠ Nenhum planograma carregado',120000);
   if(!navigator.onLine)return titulo('⚠ Sem internet — relatórios carregados, falta enviar',120000);
@@ -162,7 +174,7 @@ function renderData(){renderFresh();if(typeof mostraVersao==='function')mostraVe
  $('d-plano').innerHTML=n?`<b>✓ ${esc(String(currentMeta.date||'').slice(0,5))}</b> · ${f0(n)} produtos · ${esc(savedInfo?.name||'')}`:'Não carregado';
  prcStatus();if(typeof rupStatus==='function')rupStatus();
  $('d-trans').innerHTML=transitLoaded?`<b>✓ ${esc(String(transitMeta&&transitMeta.date||'').slice(0,5)||'Carregado')}</b> · ${pl(Object.keys(transitMap).length,'item','itens')}`:'Não carregado';cloudInfo()}
-$('b-clear').onclick=()=>{if(confirm('Limpar todos os feitos? Os itens voltam a ficar pendentes.')){lsClear();derive();toast('Feitos limpos')}};
+$('b-clear').onclick=()=>{if(confirm('Limpar todos os feitos? Os itens voltam a ficar pendentes e os concluídos saem do Pedido.')){lsClear();const n=pedLimpaConcl();derive();toast('Feitos limpos'+(n?` · ${n} concluído${n>1?'s':''} saíram do Pedido`:''))}};   // v1.1: antes os concluídos do Pedido voltavam a ser "feito" na sincronização
 
 /* BACKUP .json / CSV (mesmo formato do app principal)
    version 2: inclui também a Cobertura (MDV, cobertura, sistemática) e as datas do Trânsito — antes o backup voltava sem MDV/sugestão */
@@ -187,13 +199,13 @@ async function restauraAnexos(a){if(!a||typeof a!=='object')return 0;let n=0;con
   if(d&&Array.isArray(d.items)&&d.items.length&&(!encItems.length||tsDe(d.savedAt)>tsDe(encSavedAt)||confirm('O backup traz um Panfleto ('+(d.name||'sem nome')+'). Substituir o Panfleto que está no aparelho ('+((encSrc&&encSrc.name)||'atual')+')?'))){
     encItems=d.items;encPer=d.per||null;encSavedAt=d.savedAt||new Date().toLocaleString('pt-BR');
     encSrc=d.kind==='xlsx'?{kind:'xlsx',name:d.name,buf:b642ab(d.b64||''),hdr:d.hdr}:{...parseEncCSV(d.text||''),name:d.name,text:d.text||''};
-    if(!encPer&&encSrc.per)encPer=encSrc.per;encCloudAt=(lv.enc&&lv.enc.at)||0;encPending=false;await encSaveLocal().catch(()=>{});n++}
+    if(!encPer&&encSrc.per)encPer=encSrc.per;encCloudAt=(lv.enc&&lv.enc.at)||0;encPending=true;encLoadTs=Date.now();await encSaveLocal().catch(()=>{});n++}   // v1.1: restaurado = escolhido aqui → sobe (antes a sincronização desfazia)
   for(let w=0;w<7;w++){
     const o=a.of&&a.of['d'+w];
     const loc=ofDays[w],locP=pfDays[w],novo=(b,l)=>!l||l.del||!(l.at>0)||(b.at||0)>l.at;   // só troca se o aparelho está vazio ou o do backup é mais novo
-    if(o&&Array.isArray(o.items)&&o.items.length&&novo(o,loc&&loc.items&&loc.items.length?loc:null)){const rec={...o,id:'oferta-d'+w,w,cloudAt:(lv.of&&lv.of['d'+w])||o.cloudAt||0,pending:false,del:false};ofDays[w]=rec;if(idb)await idbSave(rec).catch(()=>{});n++}
+    if(o&&Array.isArray(o.items)&&o.items.length&&novo(o,loc&&loc.items&&loc.items.length?loc:null)){const rec={...o,id:'oferta-d'+w,w,cloudAt:(lv.of&&lv.of['d'+w])||o.cloudAt||0,pending:true,del:false};ofDays[w]=rec;if(idb)await idbSave(rec).catch(()=>{});n++}
     const p=a.pf&&a.pf['d'+w];
-    if(p&&typeof p.text==='string'&&p.text.trim()&&novo(p,locP&&locP.text&&locP.text.trim()?locP:null)){const rec={...p,id:'panfleto-d'+w,w,cloudAt:(lv.pf&&lv.pf['d'+w])||p.cloudAt||0,pending:false,del:false};pfDays[w]=rec;if(idb)await idbSave(rec).catch(()=>{});n++}}
+    if(p&&typeof p.text==='string'&&p.text.trim()&&novo(p,locP&&locP.text&&locP.text.trim()?locP:null)){const rec={...p,id:'panfleto-d'+w,w,cloudAt:(lv.pf&&lv.pf['d'+w])||p.cloudAt||0,pending:true,del:false};pfDays[w]=rec;if(idb)await idbSave(rec).catch(()=>{});n++}}
   if(n){try{ofApplyDay()}catch{}try{pfApplyDay(false)}catch{}}
   return n}
 /* arquivo "Baixar tudo da nuvem" (app:'planograma-nuvem') → mesmo formato do backup, para abrir pelo botão do Planograma */
@@ -216,16 +228,19 @@ async function importBackup(text,fname){try{let b=JSON.parse(text);if(b&&b.app==
    if(idb)idbSave({id:'estoque',map:estoqueMap,meta:estoqueMeta,name:'backup '+fname,savedAt:new Date().toLocaleString('pt-BR')}).catch(()=>{});
    $('cob-status').innerHTML=cobStatusTxt(fname)}
  if(b.trreg&&b.trreg.reg&&(b.trreg.last||'')>=(trReg.last||'')){trReg={reg:b.trreg.reg||{},saiu:b.trreg.saiu||{},last:b.trreg.last||''};trDirty=true;trSalva()}   // datas do trânsito vêm junto no backup
- if(b.precos&&typeof b.precos==='object'){for(const k of['p','c']){const x=b.precos[k];if(x&&x.map&&typeof x.map==='object'){PRC[k]={...x,at:0,dirty:true};prcSave(k)}}prcStatus()}   // Preços vêm junto no backup
- if(b.rupcd&&b.rupcd.deps&&typeof b.rupcd.deps==='object'&&typeof rupSave==='function'){RUP={...b.rupcd,at:0,dirty:true};rupSave();rupStatus()}   // v93: Ruptura do CD vem junto no backup
+ if(b.precos&&typeof b.precos==='object'){for(const k of['p','c']){const x=b.precos[k];if(x&&x.map&&typeof x.map==='object'&&!(PRC[k]&&PRC[k].map&&dataNum(PRC[k].meta&&PRC[k].meta.date)>=dataNum(x.meta&&x.meta.date))){PRC[k]={...x,at:0,dirty:false};prcSave(k)}}prcStatus()}   // Preços vêm junto no backup · v1.1: só se forem mais novos que os do aparelho, e não sobem por cima da nuvem
+ if(b.rupcd&&b.rupcd.deps&&typeof b.rupcd.deps==='object'&&typeof rupSave==='function'){const R=RUP&&RUP.deps?RUP:{deps:{},saiu:{}};let n=0;for(const d in b.rupcd.deps){const D=b.rupcd.deps[d];if(D&&D.m&&!(R.deps[d]&&rupTs(R.deps[d])>=rupTs(D))){R.deps[d]=D;n++}}   // v1.1: por departamento, só o mais novo; não sobe por cima da nuvem
+   if(n){RUP={...R,at:0,dirty:false};rupSave();rupStatus()}}   // v93: Ruptura do CD vem junto no backup
  await loadRecords(b.records,meta,b.name||fname,b.transit||null,true);
+ setRelNovo('p',true);if(b.estoque)setRelNovo('c',true);if(b.transit)setRelNovo('t',true);   // v1.1: aberto pelo botão também sobe (a nuvem pergunta se tiver um mais novo)
  try{localStorage.setItem(lsKeyFor(meta.filial||'',meta.date||''),JSON.stringify(b.done||[]));lsLoad();cloudWriteDone();derive();if(Array.isArray(b.pedido)){pedido=b.pedido;savePed()}if(Array.isArray(b.dep)){depMap={};b.dep.forEach(k=>{if(k)depMap[k]=true});saveDep()}renderHome()}catch{}
  let nax=0;try{nax=await restauraAnexos(b.anexos);if(nax){derive();renderHome()}}catch{}
  busy(false);toast(f0(b.records.length)+' produtos importados'+(b.estoque?' · com Cobertura':'')+(nax?` · ${nax} anexo${nax>1?'s':''} (Panfleto/Lâmina/Oferta)`:''));return true}catch{busy(false);toast('Este .json não é um backup do app');return false}}
 $('b-json').onclick=()=>{if(!allRecords.length)return toast('Carregue o planograma antes de exportar');const s=((currentMeta.filial||'')+'_'+(currentMeta.date||'')).replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_|_$/g,'');
  downloadBlob(new Blob([JSON.stringify(buildBackup())],{type:'application/json;charset=utf-8'}),`planograma_${s||'dados'}.json`)};
 $('b-csv').onclick=()=>{if(!allRecords.length)return toast('Carregue o planograma antes de exportar');const H=['Produto','EAN','Descrição','Categoria','Corredor','Estoque','Trânsito','MDV','Cob.Plan','Cobertura','Cob. total','Situação','Entrega','Últ. entrada','Últ. venda','Feito'];
- const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const rows=allRecords.map(r=>[r.produto,r.automacao,r.descricao,r.categoria,r.corredor,r._e,r._t,r._m?r._m.toFixed(2).replace('.',','):'',r.cobplan,r._c===null?'':r._c,r._ct===null?'':r._ct,sitLbl(r),ENT[r._sist]||'',r._ue,r._uv,r._d?'sim':'']);
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const tx=v=>v?'="'+v+'"':'',nb=v=>v===null||v===undefined||v===''?'':String(v).replace('.',',');   // v1.1: código e EAN como texto (o Excel tirava o zero da frente e virava 7,89E+12) · decimais com vírgula
+ const rows=allRecords.map(r=>[tx(r.produto),tx(r.automacao),r.descricao,r.categoria,r.corredor,nb(r._e),nb(r._t),r._m?r._m.toFixed(2).replace('.',','):'',r.cobplan,r._c===null?'':nb(r._c),r._ct===null?'':nb(r._ct),sitLbl(r),ENT[r._sist]||'',r._ue,r._uv,r._d?'sim':'']);
  downloadBlob(new Blob(['﻿'+[H,...rows].map(r=>r.map(q).join(';')).join('\n')],{type:'text/csv;charset=utf-8'}),'planograma.csv')};
 
 /* ═══ LEITOR DE CÓDIGO DE BARRAS — economiza bateria: só liga ao tocar, 640×480 a ~15 fps,

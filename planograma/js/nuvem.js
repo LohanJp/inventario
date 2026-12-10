@@ -54,10 +54,11 @@ function estqUnpack(o){const map={},ks=Object.keys(o.c);for(let j=0;j<o.n;j++){c
 /* v80: erro da nuvem diz QUAL parte falhou e o motivo que o Firebase devolve (ex.: "Invalid data…"); fica guardado em cfErros para o diagnóstico */
 let cfErros=[];
 const cfParte=url=>{try{return decodeURIComponent(new URL(url).pathname).replace(/^\/planograma\/[^/]+\//,'').replace(/\.json$/,'')}catch{return '?'}};
-/* v85: escrita (PUT/PATCH) com tempo limite de 30 s e até 3 tentativas em queda de rede, demora ou erro 5xx da nuvem */
+/* v85: escrita (PUT/PATCH) com tempo limite de 30 s e até 3 tentativas em queda de rede, demora ou erro 5xx da nuvem
+   v1.1: leitura também tem tempo limite (60 s) — antes, Wi-Fi sem saída deixava o app preso em "Verificando nuvem…" até recarregar */
 async function cfTenta(url,o){const esc=o&&(o.method==='PUT'||o.method==='PATCH');let ult;
   for(let t=0;t<(esc?3:1);t++){if(t)await new Promise(r=>setTimeout(r,1500*t));
-    const ac=typeof AbortController!=='undefined'?new AbortController():null,tm=ac&&esc?setTimeout(()=>ac.abort(),30000):null;
+    const ac=typeof AbortController!=='undefined'?new AbortController():null,tm=ac?setTimeout(()=>ac.abort(),esc?30000:60000):null;
     try{const r=await fetch(url,ac?{...o,signal:ac.signal}:o);clearTimeout(tm);if(r.status>=500&&t<2){ult=r;continue}return r}
     catch(e){clearTimeout(tm);ult=e;if(!esc)break}}
   if(ult instanceof Response)return ult;throw Error(ult&&ult.name==='AbortError'?'A nuvem demorou demais para responder':'Sem conexão com a nuvem')}
@@ -96,6 +97,16 @@ function patch(c,path,val){
 }
 
 let lastLocal=0,pedT,cloudDone=new Set();
+/* v1.1 — FEITOS E 🔎 EM DOIS APARELHOS: antes, o aparelho que voltava da falta de internet mandava a lista INTEIRA dele e apagava
+   o que o outro tinha marcado nesse tempo. Agora guarda a "base" (o que sabia da nuvem na última sincronização) e mescla em 3 vias:
+   o que mudou AQUI desde a base + o que mudou NA NUVEM desde a base. Só as mudanças deste aparelho são enviadas. */
+const LSDB='planograma_donebase',LSDPB='planograma_depbase';
+try{cloudDone=new Set(JSON.parse(localStorage.getItem(LSDB)||'[]'))}catch{}
+let depBase=null;try{const v=localStorage.getItem(LSDPB);depBase=v?new Set(JSON.parse(v)):null}catch{}
+function setCloudDone(s){cloudDone=s;try{localStorage.setItem(LSDB,JSON.stringify([...s]))}catch{}}
+function setDepBase(s){depBase=s;try{localStorage.setItem(LSDPB,JSON.stringify([...s]))}catch{}}
+function mescla3(loc,nuv,base){const out=new Set(nuv);if(!base)base=new Set();   // base vazia = não sabe nada → só soma o daqui
+  base.forEach(k=>{if(!loc.has(k))out.delete(k)});loc.forEach(k=>{if(!base.has(k))out.add(k)});return out}
 /* ⏳ PENDÊNCIAS: concluídos, pedido e 🔎 alterados sem internet ficam marcados aqui (também no localStorage, sobrevive a fechar o app).
    Enquanto houver pendência, a nuvem NÃO sobrescreve o aparelho: na próxima conexão o app ENVIA o que está aqui.
    (Antes, o pedido montado sem sinal sumia ao reabrir o app, porque a versão antiga da nuvem era baixada por cima.) */
@@ -119,7 +130,7 @@ function cloudWriteDone(){
   if(!n){setPend('done',false);return}
   setPend('done',true);lastLocal=Date.now();
   const snap=new Set(doneSet);
-  patch(c,'live/done',map).then(r=>{if(!r.ok)return;cloudDone=snap;
+  patch(c,'live/done',map).then(r=>{if(!r.ok)return;setCloudDone(snap);
     if(snap.size===doneSet.size&&[...doneSet].every(k=>snap.has(k)))setPend('done',false)}).catch(()=>{});   // só limpa se nada mudou durante o envio
 }
 /* pedido: espera 0,4 s parado (digitar a quantidade não dispara um envio por letra) */
@@ -138,7 +149,8 @@ function pedMerge(loc,cl,base){const L=new Map(loc.map(x=>[x.p,x])),C=new Map(cl
     if(c)out.push(igual?c:x);else if(!igual)out.push(x)}
   for(const c of cl)if(!L.has(c.p)&&base[c.p]===undefined)out.push(c);
   return out}
-function pedRedesenha(){updBadge();const s=document.querySelector('section.on');if(!s)return;const id=s.id.slice(2);
+function pedRedesenha(){if(typeof pedSetR0!=='undefined')pedSetR0=null;updBadge();   // v1.1: 🔥 Top em risco refaz o conjunto quando o pedido muda pela nuvem
+ const s=document.querySelector('section.on');if(!s)return;const id=s.id.slice(2);
   schedule(()=>{if(id==='home')renderHome();else if(id==='prod')renderList(false);else if(id==='ped')renderPed()})}
 function cloudWritePedido(){
   const c=code();if(!c)return;lastLocal=Date.now();setPend('pedido',true);
@@ -157,10 +169,14 @@ let depT;
 const depBody=()=>{const ks=Object.keys(depMap);return JSON.stringify(ks.length?ks:null)};
 function cloudWriteDep(){
   const c=code();if(!c)return;lastLocal=Date.now();setPend('dep',true);
-  clearTimeout(depT);depT=setTimeout(()=>{const body=depBody();
-    fetch(cu(c,'live/dep'),{method:'PUT',headers:{'Content-Type':'application/json'},body})
-      .then(r=>{if(!r.ok)throw 0;cloudErr='';if(depBody()===body)setPend('dep',false);else cloudBadge()})
-      .catch(()=>{cloudErr='sem conexão — a marcação do depósito fica neste aparelho e é enviada sozinha quando a internet voltar';cloudBadge()})},400);
+  clearTimeout(depT);depT=setTimeout(async()=>{
+    try{const g=await fetch(cu(c,'live/dep'));if(!g.ok&&g.status!==404)throw 0;   // v1.1: lê a nuvem e mescla antes de gravar (antes o PUT apagava a marca do outro aparelho)
+      const v=await g.json().catch(()=>null),nuv=new Set((Array.isArray(v)?v:(v&&typeof v==='object'?Object.values(v):[])).filter(Boolean));
+      const m=mescla3(new Set(Object.keys(depMap)),nuv,depBase);
+      if(m.size!==Object.keys(depMap).length||[...m].some(k=>!depMap[k])){depMap={};m.forEach(k=>depMap[k]=true);try{localStorage.setItem(LSDEP,JSON.stringify([...m]))}catch{}refreshDep();pedRedesenha()}
+      const body=depBody(),r=await fetch(cu(c,'live/dep'),{method:'PUT',headers:{'Content-Type':'application/json'},body});
+      if(!r.ok)throw 0;cloudErr='';setDepBase(new Set(JSON.parse(body)||[]));if(depBody()===body)setPend('dep',false);else cloudWriteDep()
+    }catch{cloudErr='sem conexão — a marcação do depósito fica neste aparelho e é enviada sozinha quando a internet voltar';cloudBadge()}},400);
 }
 /* undefined = falha de rede (não mexe no local) · null = nuvem vazia */
 async function applyLive(c){
@@ -168,12 +184,12 @@ async function applyLive(c){
   const live=await g('live');const ld=live===undefined?undefined:(live&&live.done)||null,lp=live===undefined?undefined:(live&&live.pedido)||null,ldp=live===undefined?undefined:(live&&live.dep)||null,lenc=live===undefined?undefined:(live&&live.enc)||null,lof=live===undefined?undefined:(live&&live.of)||null,lpf=live===undefined?undefined:(live&&live.pf)||null;
   if(ld!==undefined){
     const cs=new Set(ld&&typeof ld==='object'?Object.entries(ld).filter(([,v])=>v===true).map(([k])=>k):[]);
-    if(livePend.done){cloudDone=cs;cloudWriteDone()}                   // ⏳ alterado sem internet: envia o do aparelho em vez de baixar
-    else{doneSet=cs;cloudDone=new Set(cs);try{localStorage.setItem(lsKey,JSON.stringify([...doneSet]))}catch{}}
+    if(livePend.done){doneSet=mescla3(doneSet,cs,cloudDone);setCloudDone(cs);try{localStorage.setItem(lsKey,JSON.stringify([...doneSet]))}catch{}cloudWriteDone()}   // ⏳ alterado sem internet: junta com a nuvem e envia só o que mudou aqui (v1.1)
+    else{doneSet=cs;setCloudDone(new Set(cs));try{localStorage.setItem(lsKey,JSON.stringify([...doneSet]))}catch{}}
   }
   if(ldp!==undefined){
     if(livePend.dep)cloudWriteDep();
-    else{depMap={};(Array.isArray(ldp)?ldp:(ldp&&typeof ldp==='object'?Object.values(ldp):[])).forEach(k=>{if(k)depMap[k]=true});
+    else{setDepBase(new Set((Array.isArray(ldp)?ldp:(ldp&&typeof ldp==='object'?Object.values(ldp):[])).filter(Boolean)));depMap={};(Array.isArray(ldp)?ldp:(ldp&&typeof ldp==='object'?Object.values(ldp):[])).forEach(k=>{if(k)depMap[k]=true});
       try{localStorage.setItem(LSDEP,JSON.stringify(Object.keys(depMap)))}catch{}}
     refreshDep();
   }
@@ -230,8 +246,9 @@ async function syncEstoque(c,ei){
 }
 /* fundo=true (abertura do app): o app JÁ abriu com o relatório guardado no aparelho; aqui só confere, sem travar a tela,
    se a nuvem tem relatório NOVO. Se for o mesmo, baixa apenas o que é em tempo real (pedido, concluídos, depósito, anexos). */
+let lfcT=null;
 async function loadFromCloud(c,fundo){
-  if(fundo&&(enviando||multiCarregando))return false;   // v85: não confere a nuvem no meio de um carregamento/envio
+  if(fundo&&(enviando||multiCarregando)){clearTimeout(lfcT);lfcT=setTimeout(()=>loadFromCloud(c,true),3000);return false}   // v85: não confere no meio de um carregamento/envio · v1.1: confere depois (antes ficava sem conferir)
   if(!fundo)busy(true,'Conferindo a nuvem…');
   let cerr='';                                                       // 1º erro de rede/Firebase (antes ficava escondido e o app só abria os dados locais)
   const gj=p=>cf(cu(c,p)).then(r=>r.json()).catch(e=>{cerr=cerr||e.message;return null});
@@ -266,21 +283,34 @@ async function loadFromCloud(c,fundo){
     if(pi.fmt>=2&&!records)records=await gj('plano/records');   // v79: o formato novo não chegou inteiro na nuvem → usa o antigo
     if(!Array.isArray(records)||!records.length){busy(false);toast('⚠ Não consegui baixar o planograma'+(cerr?': '+cerr:' (resposta vazia da nuvem)'));return false}
 
-    if(ti)transitMeta=ti.meta||{date:ti.date||'',hora:''};            // data REAL do relatório de Trânsito
+    const tLocNovo=!!(ti&&transitLoaded&&transitMeta&&tsMeta(transitMeta)>tsMeta(ti.meta||{date:ti.date||''}));   // v1.1: o Trânsito do aparelho é mais novo que o da nuvem → fica o daqui
+    if(ti&&!tLocNovo)transitMeta=ti.meta||{date:ti.date||'',hora:''};            // data REAL do relatório de Trânsito
     const meta=pi.meta||{filial:pi.filial,date:pi.date,hora:''},chaveAntes=lsKey,metaAntes=currentMeta;
     await loadRecords(records,meta,pi.name||'nuvem',
-      transData&&typeof transData==='object'?transData:null,
+      !tLocNovo&&transData&&typeof transData==='object'?transData:null,
       true /* persist to IDB */,undefined,fundo?'fica':undefined);   // v72: em segundo plano fica na aba e mantém a busca
     try{const r=await idbGet('current');if(r){r.cloudAt=pi.exportedAt;r.transAt=ti?ti.exportedAt:undefined;await idbSave(r);bootCur=r}}catch{}
     await applyLive(c);   // ⚡ applyLive já roda o derive()
     if(diaNovo(chaveAntes,metaAntes,meta))pedLimpaConcl();   // v83: só se este aparelho tinha um dia ANTERIOR (aparelho novo não apaga nada)   // relatório de um DIA NOVO veio da nuvem: concluídos do Pedido saem (normalmente o outro aparelho já limpou)
-    setRelNovo(null);   // a nuvem trouxe relatório mais novo: nada deste aparelho ficou para enviar
+    setRelNovo('p',false);if(ti&&!tLocNovo)setRelNovo('t',false);   // v1.1: só o que a nuvem trouxe deixa de estar pendente (antes apagava também a Cobertura/Trânsito novos daqui)
     if(fundo){$('fresh-upd').classList.remove('gira');renderFresh();renderAtual();toast('☁️ Relatório de '+(meta.date||'hoje')+' da nuvem aplicado')}
     else{renderHome();busy(false)}
     return true;
   }catch(e){busy(false);if(fundo)$('fresh-upd').classList.remove('gira');toast(e.message);return false}
 }
 
+/* v1.1 — DUAS ABAS/JANELAS do app abertas: quando a outra grava o pedido, os feitos, o 🔎 ou as pendências, esta relê
+   (antes a última que gravava apagava o que a outra tinha feito — sem internet, perdia de vez). */
+addEventListener('storage',e=>{try{if(!e.key)return;let mud=true;
+  if(e.key===LSP)pedido=JSON.parse(e.newValue||'[]')||[];
+  else if(e.key===lsKey){doneSet=new Set(JSON.parse(e.newValue||'[]')||[])}
+  else if(e.key===LSDEP){depMap={};(JSON.parse(e.newValue||'[]')||[]).forEach(k=>{if(k)depMap[k]=true});refreshDep()}
+  else if(e.key===LSPEND){livePend=JSON.parse(e.newValue||'{}')||{};cloudBadge();mud=false}
+  else if(e.key===LSPB){pedBase=JSON.parse(e.newValue||'{}')||{};mud=false}
+  else if(e.key===LSDB){cloudDone=new Set(JSON.parse(e.newValue||'[]')||[]);mud=false}
+  else if(e.key===LSDPB){depBase=e.newValue?new Set(JSON.parse(e.newValue)):null;mud=false}
+  else mud=false;
+  if(mud){deriveLive();pedRedesenha()}}catch{}});
 /* SSE: avisa que algo mudou em live/ → relê (pequeno) e redesenha só se for diferente */
 let sseConn=null,liveT;
 const liveSig=()=>JSON.stringify([...doneSet].sort())+JSON.stringify(pedido)+Object.keys(depMap).sort().join()+'|'+encCloudAt+'|'+[...(ofDays||[]),...(typeof pfDays!=='undefined'?pfDays:[])].map(d=>d?(d.cloudAt||0)+':'+((d.items||[]).length):'').join();   // v83: anexo que chegou pela nuvem também redesenha (Resumo)
@@ -334,10 +364,14 @@ async function cloudInfo(force){if(!force&&Date.now()-cinfoAt<60000)return;cinfo
 }
 
 $('b-code').onclick=async()=>{
-  const c=askCode();if(!c)return;
-  // Com novo código: tenta carregar dados da nuvem
+  const ant=code(),c=askCode();if(!c)return;
+  /* v1.1: código trocado = outra "pasta" na nuvem. A base das mesclas era do código antigo: zera, para nada deste aparelho ser lido como
+     "apagado no outro aparelho". Se o código novo estiver vazio, o que está aqui SOBE (antes o vazio da nuvem apagava pedido, feitos e 🔎). */
+  if(c!==ant){setCloudDone(new Set());setDepBase(new Set());pedSetBase([]);['pedido','done','dep'].forEach(k=>setPend(k,true))}
   const loaded=await loadFromCloud(c);
-  if(loaded)startSSE(c);
+  startSSE(c);
+  if(!loaded&&planoRecs.length){setRelNovo('p',true);if(estoqueLoaded)setRelNovo('c',true);if(transitLoaded)setRelNovo('t',true);agendaEnvio(500)}
+  cloudWritePedido();cloudWriteDone();cloudWriteDep();
   cloudInfo(true);
 };
 
@@ -376,12 +410,13 @@ async function enviaNuvem(){
   busy(true,'Verificando nuvem…');
   try{
     // Verifica se há planograma mais novo na nuvem
-    const pi=await cf(cu(c,'plano/info')).then(r=>r.json()).catch(()=>null);
+    let pulaPlano=false;
+    const pi=await cf(cu(c,'plano/info')).then(r=>r.json()).catch(e=>{if(/demorou/.test(e.message))throw Error('A nuvem não respondeu — os relatórios ficam neste aparelho e sobem sozinhos daqui a pouco');return null});   // v1.1: rede pendurada → desiste já (antes travava a tela)
     if(pi){
       const pm=pi.meta||{date:pi.date};
       if(tsMeta(pm)>tsMeta(currentMeta)){
         busy(false);
-        if(!confirm(`A nuvem tem um planograma mais recente (${metaTxt(pm)}) do que o seu (${metaTxt(currentMeta)}).\nSobrescrever mesmo assim?`)){setRelNovo(null);return}   // v85: manteve a nuvem — não pergunta de novo
+        if(!confirm(`A nuvem tem um planograma mais recente (${metaTxt(pm)}) do que o seu (${metaTxt(currentMeta)}).\nSobrescrever mesmo assim?`)){setRelNovo('p',false);pulaPlano=true}   // v85: manteve a nuvem — não pergunta de novo · v1.1: Cobertura e Trânsito continuam indo
         busy(true,'Enviando…');
       }
     }
@@ -389,7 +424,7 @@ async function enviaNuvem(){
     const now=new Date().toISOString();let tUp=false;const fails=[];
     /* v79: um depois do outro — antes, em paralelo, o aviso "formato novo" (info) chegava mesmo quando os dados falhavam (erro 400 de 25/11) */
     cfErros=[];
-    try{   // v80: se o planograma falhar, o resto (trânsito, cobertura, pedido) continua sendo enviado
+    if(!pulaPlano)try{   // v80: se o planograma falhar, o resto (trânsito, cobertura, pedido) continua sendo enviado
     await cf(cuG(c,'plano/v3'),{method:'PUT',headers:{'Content-Type':'application/json'},
         body:JSON.stringify(JSON.stringify(planoPack(planoRecs)))}).then(r=>{if(!r.ok)throw Error('Falha ao enviar records')});   // v81: o pacote vai como UM texto (1 nó no Firebase, em vez de ~150 mil)   // v76: formato enxuto
     await Promise.all([
@@ -401,20 +436,10 @@ async function enviaNuvem(){
     put(c,'plano/records',null);put(c,'plano/v2',null);put(c,'data',null);put(c,'info',null);   // v76: apaga o formato antigo e o backup da versão velha (data/info de 21/10, que o app não lê)
     setRelNovo('p',false);
     }catch(e){fails.push('planograma')}
-    if(encSrc&&encItems.length){encPending=true;await encSaveLocal();await pushEnc()}   // Encarte vai junto · v85: espera terminar (tudo em fila)
-    // Envia live/done e live/pedido junto (garante consistência)
-    const doneMap={};
-    allRecords.forEach(r=>{const k=key(r);if(doneSet.has(k))doneMap[k]=true});
-    await Promise.all([
-      cf(cu(c,'live/done'),{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(Object.keys(doneMap).length?doneMap:null)}),
-      cf(cu(c,'live/pedido'),{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(pedido.length?pedido:null)}),
-      cf(cu(c,'live/dep'),{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(Object.keys(depMap).length?Object.keys(depMap):null)})
-    ]).then(rs=>{if(!rs.every(r=>r.ok))fails.push('pedido/concluídos');
-      else{cloudDone=new Set(Object.keys(doneMap));pedSetBase(pedido);['done','pedido','dep'].forEach(k=>setPend(k,false))}})   // tudo na nuvem: sem pendências
-      .catch(()=>{fails.push('pedido/concluídos')});
+    if(encSrc&&encItems.length&&encPending)await pushEnc();   // Encarte vai junto, só se foi carregado aqui e ainda não subiu (v1.1: antes subia sempre e podia apagar um Panfleto mais novo de outro aparelho)
+    /* v1.1: pedido, concluídos e 🔎 NÃO vão mais por cima da nuvem aqui (apagavam o que o outro aparelho fez e este ainda não tinha recebido).
+       Eles já sincronizam sozinhos, com mescla; o envio só empurra o que estiver pendente neste aparelho. */
+    if(livePend.pedido)cloudWritePedido();if(livePend.done)cloudWriteDone();if(livePend.dep)cloudWriteDep();
     // Envia trânsito separadamente se carregado — compara com a data do relatório de TRÂNSITO (antes comparava com a do planograma)
     if(transitLoaded){
       busy(true,'Enviando trânsito…');
@@ -461,7 +486,7 @@ async function enviaNuvem(){
     if(!fails.length&&!cfErros.length)put(c,'diag/envio',null);   // v84: envio limpo apaga o diagnóstico antigo
     if(fails.length||cfErros.length)put(c,'diag/envio',{at:now,ver:APP_VER,falhas:fails,erros:cfErros.slice(0,8)});   // v80: o motivo fica na nuvem para conferir
     busy(false);toast(fails.length?'⚠ Faltou enviar: '+fails.join(', ')+(cfErros[0]?' (erro '+cfErros[0].status+')':'')+'. Toque em ⬆ Enviar de novo.':'Enviado ✓ — planograma'+(tUp?', trânsito':'')+(eUp?', cobertura':'')+(pUp.length?', preços':'')+' e pedido'+eNote);cloudInfo(true);
-  }catch(e){busy(false);toast(e.message);try{put(c,'diag/envio',{at:new Date().toISOString(),ver:APP_VER,falhas:['geral: '+e.message],erros:cfErros.slice(0,8)})}catch{}}
+  }catch(e){busy(false);toast(e.message);if(/não respondeu/.test(e.message))agendaEnvio(120000);try{put(c,'diag/envio',{at:new Date().toISOString(),ver:APP_VER,falhas:['geral: '+e.message],erros:cfErros.slice(0,8)})}catch{}}
 }
 
 /* Inicialização: abre app → tenta nuvem → fallback IDB */
@@ -557,13 +582,14 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v95';
-const verNum=v=>parseInt(String(v||'').replace(/\D/g,''),10)||0;   // 'v9' < 'v45' < 'v100' (comparação numérica, não alfabética)
+const APP_VER='v1.1';
+const verNum=v=>{const m=/^v(\d+)\.(\d+)$/.exec(String(v||''));return m?1000*+m[1]+(+m[2]):parseInt(String(v||'').replace(/\D/g,''),10)||0};   // 'v9' < 'v45' < 'v95' < 'v1.1' < 'v1.2' (dez/2026: numeração nova a partir da v1.1)
 function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  'v1.1':['🛡 Revisão da agência de bugs: o celular e o PC não apagam mais o que o outro marcou (feitos, 🔎, pedido), relatório vazio ou de ontem não estraga os dados, e o app não trava mais quando a nuvem não responde'],
   v95:['⛔ Ruptura do CD usa o mesmo Confirmar Ruptura CD do Pedido; sai sozinha pelo trânsito, pela entrada no estoque ou por um relatório novo sem o item'],
   v94:['⛔ Filtro “CD sem estoque” em Produtos (Filtros › Lista): mostra só os itens do relatório de Ruptura do CD'],
   v93:['⊘ Ruptura do CD (opcional): carregue o relatório de Pedido Reposição e os itens que o CD não atendeu aparecem na ficha como ⛔ CD sem estoque'],

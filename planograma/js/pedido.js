@@ -32,17 +32,18 @@ function pedTag(p){const x=pedItem(p);if(!x)return'';
 function setUrg(r,u){let x=pedItem(r.produto);if(!x){if(!u)return;addPed(r,'',true);x=pedItem(r.produto)}
   if(u)x.u=u;else delete x.u;savePed()}
 function setRcd(r,v){let x=pedItem(r.produto);if(!x){if(!v)return;addPed(r,'',true);x=pedItem(r.produto)}
+  if(!v&&x.rcdA){rcdSai(x,'mao');pedido=pedido.filter(y=>y!==x);savePed();return 'saiu'}   // v1.1: o relatório pôs no Pedido → desconfirmar tira do Pedido também (igual às outras saídas)
   if(v)x.rcd=today();else delete x.rcd;delete x.rcdR;delete x.rcdA;savePed()}   // v95: mexeu na mão → a marca passa a ser sua (não sai mais pelo relatório do CD)
 /* v95 — SAÍDA DA ⛔ RUPTURA CD (vale para a confirmada na mão e para a do relatório de Ruptura do CD):
      · apareceu no Trânsito → o CD mandou ('tr')   · Última entrada da Cobertura depois da confirmação → chegou ('ent')
      · relatório novo do mesmo departamento sem o item → saiu da lista do CD ('rel', no rupcd.js)   · ↩ Desconfirmar na ficha (na mão)
    x.rcdR = departamento do relatório que confirmou · x.rcdA = o relatório que pôs o item no Pedido → ao sair, sai do Pedido também.
    Fica anotado em RUP.saiu (dia e motivo) por RCD_SAIU_DIAS dias, para a ficha mostrar "saiu em dd/mm". Devolve true se o item deve sair do Pedido. */
-const RCD_SAIU_DIAS=7,RCD_POR={tr:'veio no trânsito',ent:'entrou no estoque',rel:'não veio no relatório novo do CD'};
+const RCD_SAIU_DIAS=7,RCD_POR={tr:'veio no trânsito',ent:'entrou no estoque',rel:'não veio no relatório novo do CD',mao:'desconfirmada na mão'};
 function rcdSai(x,por,d){const tira=!!x.rcdA;delete x.rcd;delete x.rcdR;delete x.rcdA;
-  if(typeof RUP!=='undefined'){if(!RUP)RUP={deps:{},at:0,dirty:false};(RUP.saiu||(RUP.saiu={}))[x.p]={d:d||today(),por};RUP.sdirty=true;if(typeof rupSave==='function')rupSave()}
+  if(typeof RUP!=='undefined'&&(typeof rupPronto==='undefined'||rupPronto)){if(!RUP)RUP={deps:{},at:0,dirty:false};(RUP.saiu||(RUP.saiu={}))[x.p]={d:d||today(),por};RUP.sdirty=true;if(typeof rupSave==='function')rupSave()}   // v1.1: só grava depois de a lista guardada ser lida (antes, abrir o Pedido durante a abertura gravava uma lista vazia por cima)
   return tira}
-function rcdConfere(){let mud=false;const tira=new Set();
+function rcdConfere(){if(typeof rupPronto!=='undefined'&&!rupPronto)return false;let mud=false;const tira=new Set();
   for(const x of pedido){if(!x.rcd||x.done)continue;const r=byProd.get(x.p);
     if(inTransit(x)){if(rcdSai(x,'tr'))tira.add(x);mud=true;continue}
     const ue=r&&r._ue?isoDmy(r._ue):'';if(ue&&ue>x.rcd){if(rcdSai(x,'ent',ue))tira.add(x);mud=true}}
@@ -70,7 +71,7 @@ function pedLimpaConcl(){const n=pedido.filter(x=>x.done).length;if(n){pedido=pe
 /* ═══ FEITO É UM SÓ (nov/2026, v59): concluir no Pedido e marcar feito em Produtos são a MESMA coisa.
    Qualquer um dos três caminhos (deslizar em Produtos, deslizar no Pedido, botão "Feito" da ficha) passa por aqui e marca/desmarca os dois. */
 function setFeito(prod,v){v=!!v;const r=byProd.get(prod);if(r&&!!r._d!==v){v?doneSet.add(key(r)):doneSet.delete(key(r));r._d=v;lsSave()}
-  const x=pedido.find(y=>y.p===prod);if(x&&!!x.done!==v){x.done=v;savePed()}}
+  const x=pedido.find(y=>y.p===prod);if(x&&!!x.done!==v){x.done=v;if(v)x.dt=today();else delete x.dt;savePed()}}   // v1.1: dt = dia em que foi concluído (o relatório de Ruptura do CD não reabre o que foi concluído depois dele)
 function addPed(r,q,noSave){if(inPed(r.produto))return false;
   const old=pedido.find(x=>x.p===r.produto&&x.done);   // v83 FEITO É UM SÓ: item concluído que volta ao pedido é REABERTO (mantém urgência/obs.) e deixa de ser feito em todo lugar
   if(old){old.done=false;old.date=tomorrow();if(q)old.q=q}else{pedido=pedido.filter(x=>x.p!==r.produto);pedido.push({p:r.produto,d:r.descricao,q:q||'',date:tomorrow(),added:today(),done:false})}
@@ -296,10 +297,12 @@ const tP0=r=>transitLoaded&&r._t>0;
  /* ✓ concluir sem precisar deslizar (o mesmo que deslizar → no Pedido) */
  document.querySelectorAll('#sheetc [data-u]').forEach(b=>b.onclick=()=>{const u=b.dataset.u,novo=!inPed(r.produto)&&u;setUrg(r,u);
    toast(u?`${URG[u].t}${novo?' · adicionado ao pedido':''}`:'Urgência normal');closeSheet();aba()});
- if($('sh-trok'))$('sh-trok').onclick=()=>{delete trReg.saiu[r.produto];trDirty=true;trSalva();if(typeof trEnvia==='function')trEnvia();toast('Conferido — aviso removido');closeSheet();aba()};
+ if($('sh-trok'))$('sh-trok').onclick=()=>{delete trReg.saiu[r.produto];trReg.last=String(trReg.last||'').split('~')[0]+'~'+Date.now();trDirty=true;   // v1.1: carimbo novo → chega aos outros aparelhos
+  trSalva();if(typeof trEnvia==='function')trEnvia();toast('Conferido — aviso removido');closeSheet();aba()};
  if($('sh-rcd2'))$('sh-rcd2').onclick=()=>{const x=pedItem(r.produto);if(x){x.rcd=today();delete x.rcdR;delete x.rcdA;savePed()}toast('⛔ Ruptura CD reconfirmada hoje');closeSheet();aba()};
- if($('sh-rcd'))$('sh-rcd').onclick=()=>{const v=!(pedItem(r.produto)||{}).rcd,novo=v&&!inPed(r.produto);setRcd(r,v);
-   toast(v?`⛔ Ruptura CD confirmada${novo?' · foi para o pedido':''}`:'Ruptura CD desfeita');closeSheet();aba()};
+ if($('sh-rcd'))$('sh-rcd').onclick=()=>{const x0=pedItem(r.produto),v=!(x0||{}).rcd,novo=v&&!inPed(r.produto),antes=x0?{...x0}:null,res=setRcd(r,v);
+   if(res==='saiu'){toastUndo('Ruptura CD desfeita · saiu do pedido (foi o relatório do CD que pôs)',()=>{if(!inPed(r.produto)&&antes){pedido.push(antes);if(typeof RUP!=='undefined'&&RUP&&RUP.saiu)delete RUP.saiu[r.produto];savePed();aba()}})}
+   else toast(v?`⛔ Ruptura CD confirmada${novo?' · foi para o pedido':''}`:'Ruptura CD desfeita');closeSheet();aba()};
  $('sh-dep').onclick=()=>{const v=!depMap[r.produto];setDep(r.produto,v);toast(v?'Marcado para o depósito':'Desmarcado do depósito');closeSheet()};
  /* v58: "Marcar feito" e "Concluir no pedido" viraram UM botão — marca feito e, se o item está no pedido, conclui lá também (e desfaz os dois juntos) */
  $('sh-done').onclick=()=>{const marking=!r._d;setFeito(r.produto,marking);if(marking)copyEAN(r.automacao||r.produto,'✓ Feito');else toast('↩ Reaberto');closeSheet();aba()}}   // ✓ Marcar feito: fica na aba em que estava (antes ia sempre para Produtos)

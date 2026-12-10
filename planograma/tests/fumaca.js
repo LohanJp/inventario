@@ -8,7 +8,7 @@ const srv=http.createServer((q,r)=>{let f=path.join(RAIZ,decodeURIComponent(q.ur
   if(!f.startsWith(RAIZ)||!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'Content-Type':TIPOS[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(r)});
 (async()=>{
   // a versão do código (APP_VER em js/nuvem.js) tem que ser igual à do cache (V em sw.js)
-  const vSw=(/const V='planograma-condor-(v\d+)/.exec(fs.readFileSync(path.join(RAIZ,'sw.js'),'utf8'))||[])[1],vJs=(/const APP_VER='(v\d+)'/.exec(fs.readFileSync(path.join(RAIZ,'js/nuvem.js'),'utf8'))||[])[1];
+  const vSw=(/const V='planograma-condor-(v[\d.]+)/.exec(fs.readFileSync(path.join(RAIZ,'sw.js'),'utf8'))||[])[1],vJs=(/const APP_VER='(v[\d.]+)'/.exec(fs.readFileSync(path.join(RAIZ,'js/nuvem.js'),'utf8'))||[])[1];
   if(!vSw||vSw!==vJs){console.error(`✗ Versões diferentes: sw.js=${vSw} · APP_VER=${vJs} — atualize as duas juntas`);process.exit(1)}
   console.log('versão '+vSw+' (sw.js = APP_VER)');
   await new Promise(ok=>srv.listen(0,ok));const url=`http://127.0.0.1:${srv.address().port}/index.html`;

@@ -346,6 +346,7 @@ async function pushEnc(){
   try{
     /* v83: carregado sem internet e, nesse meio-tempo, outro aparelho mandou um Panfleto MAIS NOVO → pergunta antes de substituir */
     const le=await cf(cu(c,'live/enc')).then(r=>r.json()).catch(()=>null);
+    if(le&&le.at&&le.at!==encCloudAt&&!le.del&&!encLoadTs){encPending=false;encBusy=false;encCloudAt=0;await syncEnc(c,le);encRender();return}   // v1.1: o Panfleto daqui veio da nuvem e ela mudou depois → baixa o novo (antes subia o velho por cima, sem perguntar)
     if(le&&le.at&&le.at!==encCloudAt&&encLoadTs&&le.at>encLoadTs&&!le.del&&!confirm(`A nuvem tem um Panfleto mais novo (${le.name||'outro aparelho'}). Substituir pelo deste aparelho (${encSrc.name})?`)){
       encPending=false;encBusy=false;encCloudAt=0;await syncEnc(c,le);encRender();return}
     const data={name:encSrc.name,kind:encSrc.kind,items:encItems,hdr:encSrc.hdr??-1,savedAt:encSavedAt,per:encPer};
@@ -364,7 +365,7 @@ async function syncEnc(c,le){
   if(le.del){encLimpaLocal();encCloudAt=le.at;encSaveLocal();encRender();return}   // v83: Panfleto limpo em outro aparelho
   const d=await cf(cu(c,'enc/data')).then(r=>r.json()).catch(()=>null);
   if(!d||!Array.isArray(d.items)||!d.items.length)return;
-  encItems=d.items;encPer=d.per||null;encSavedAt=d.savedAt||new Date().toLocaleString('pt-BR');
+  encItems=d.items;encPer=d.per||null;encLoadTs=0;encSavedAt=d.savedAt||new Date().toLocaleString('pt-BR');   // v1.1: veio da nuvem (não foi carregado aqui)
   encSrc=d.kind==='xlsx'?{kind:'xlsx',name:d.name,buf:b642ab(d.b64||''),hdr:d.hdr}:{...parseEncCSV(d.text||''),name:d.name,text:d.text||''};
   if(!encPer&&encSrc.per)encPer=encSrc.per;   // enviado pela versão antiga (sem o campo per): lê a data do título do .csv
   encCloudAt=le.at;encPending=false;await encSaveLocal();
@@ -406,7 +407,8 @@ async function loadCobFile(file){
   try{
     const text=await readReport(file);
     if(!/Vda 12 meses/i.test(text.slice(0,6000))){busy(false);return toast('Este arquivo não é o relatório de Cobertura — nada foi trocado')}   // relatório no lugar errado sobrescrevia a Cobertura boa
-    const em=parseEstoqueFile(text);if(!Object.keys(em).length){busy(false);return toast('Nenhum produto lido na Cobertura — confira o arquivo')}
+    const fo=outraFilial(text);if(fo){busy(false);return toast(`Esta Cobertura é da filial ${fo}, não da ${lojaNum()} — nada foi trocado`)}   // v1.1
+    const emAnt=estoqueMeta,em=parseEstoqueFile(text);if(!Object.keys(em).length){estoqueMeta=emAnt;busy(false);return toast('Nenhum produto lido na Cobertura — nada foi trocado, confira o arquivo')}   // v1.1: relatório vazio não troca mais a data
     estoqueMap=em;
     estoqueLoaded=true;setRelNovo('c',true);
     const total=Object.keys(estoqueMap).length;
