@@ -57,7 +57,7 @@ const cfParte=url=>{try{return decodeURIComponent(new URL(url).pathname).replace
 /* v85: escrita (PUT/PATCH) com tempo limite de 30 s e até 3 tentativas em queda de rede, demora ou erro 5xx da nuvem
    v1.1: leitura também tem tempo limite (60 s) — antes, Wi-Fi sem saída deixava o app preso em "Verificando nuvem…" até recarregar */
 async function cfTenta(url,o){const esc=o&&(o.method==='PUT'||o.method==='PATCH');let ult;
-  for(let t=0;t<(esc?3:1);t++){if(t)await new Promise(r=>setTimeout(r,1500*t));
+  for(let t=0;t<(esc?3:1);t++){if(t){if(navigator.onLine===false)break;await new Promise(r=>setTimeout(r,1500*t))}   // v1.2: sem internet não fica tentando (a tela ficava presa ~36 s)
     const ac=typeof AbortController!=='undefined'?new AbortController():null,tm=ac?setTimeout(()=>ac.abort(),esc?30000:60000):null;
     try{const r=await fetch(url,ac?{...o,signal:ac.signal}:o);clearTimeout(tm);if(r.status>=500&&t<2){ult=r;continue}return r}
     catch(e){clearTimeout(tm);ult=e;if(!esc)break}}
@@ -195,7 +195,7 @@ async function applyLive(c){
   }
   if(lp!==undefined){
     if(livePend.pedido)cloudWritePedido();
-    else{pedido=pedArr(lp);pedSetBase(pedido);
+    else{pedido=pedArr(lp);pedSetBase(pedido);if(typeof pedSetR0!=='undefined')pedSetR0=null;
       try{localStorage.setItem(LSP,JSON.stringify(pedido))}catch{}}
   }
   if(lenc!==undefined)await syncEnc(c,lenc).catch(()=>{});
@@ -333,7 +333,9 @@ function startSSE(c){
 }
 /* ⚡ Page Visibility: conexão aberta SÓ com o app visível. Ao voltar: 1 leitura de atualização + reabre */
 document.addEventListener('visibilitychange',()=>{const c=code();if(!c||!allRecords.length)return;
-  if(document.hidden){stopSSE();clearTimeout(liveT)}else{liveRefresh();startSSE(c)}});
+  if(document.hidden){stopSSE();clearTimeout(liveT)}else{liveRefresh();startSSE(c);
+    if(Date.now()-confVolta>30*60000&&!abrindo&&!enviando&&!multiCarregando&&navigator.onLine){confVolta=Date.now();loadFromCloud(c,true).catch(()=>{})}}});   // v1.2: voltou do 2º plano → confere se há relatório novo (no máximo 1 vez a cada 30 min; antes ficava com o de ontem)
+let confVolta=Date.now();
 addEventListener('online',()=>{const c=code();if(c&&allRecords.length&&!document.hidden){liveRefresh();startSSE(c)}});   // voltou a internet: applyLive envia as pendências ⏳
 addEventListener('offline',stopSSE);
 addEventListener('pagehide',stopSSE);
@@ -515,6 +517,7 @@ async function boot(){
       if(!encPer&&encSrc.per)encPer=encSrc.per;   // salvo antes do campo per: lê a data do título do .csv
       encCloudAt=en.cloudAt||0;encPending=!!en.pending;encSavedAt=en.savedAt||'';encLoadTs=en.loadTs||0;
       $('enc-title').style.display='';$('enc-title').textContent=`${en.name} · ${encItems.length} itens${encPerMeta()} ${en.savedAt?' · salvo '+dtCurta(en.savedAt):''}`}
+    else if(en){encCloudAt=en.cloudAt||0;encDelPend=!!(en.del&&en.pending)}   // v1.2: Panfleto limpo — guarda a versão e se falta apagar na nuvem
   }catch{}
   try{for(let w=0;w<7;w++){const o=await get('oferta-d'+w);if(o&&((o.items&&o.items.length)||(o.del&&o.pending)))ofDays[w]=o}      // restaura as planilhas da semana (1 por dia)
     if(!ofDays.some(Boolean)){                                    // versão antiga guardava só 1 planilha: vai para o dia da semana em que foi salva
@@ -582,13 +585,14 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v1.1';
+const APP_VER='v1.2';
 const verNum=v=>{const m=/^v(\d+)\.(\d+)$/.exec(String(v||''));return m?1000*+m[1]+(+m[2]):parseInt(String(v||'').replace(/\D/g,''),10)||0};   // 'v9' < 'v45' < 'v95' < 'v1.1' < 'v1.2' (dez/2026: numeração nova a partir da v1.1)
 function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  'v1.2':['🛠 Telas revisadas: Desfazer e deslizar sempre no cartão certo, busca por código não mostra outro produto, Panfleto e Oferta não voltam nem se sobrescrevem entre aparelhos, Ruptura CD sai assim que o relatório chega'],
   'v1.1':['🛡 Revisão da agência de bugs: o celular e o PC não apagam mais o que o outro marcou (feitos, 🔎, pedido), relatório vazio ou de ontem não estraga os dados, e o app não trava mais quando a nuvem não responde'],
   v95:['⛔ Ruptura do CD usa o mesmo Confirmar Ruptura CD do Pedido; sai sozinha pelo trânsito, pela entrada no estoque ou por um relatório novo sem o item'],
   v94:['⛔ Filtro “CD sem estoque” em Produtos (Filtros › Lista): mostra só os itens do relatório de Ruptura do CD'],

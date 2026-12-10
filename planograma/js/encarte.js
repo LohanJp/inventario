@@ -54,7 +54,7 @@ function rowsToItems(rows){
     if(/^\d{8,14}$/.test(c)){st=i;break}
     if(/ean|cod/i.test(c)){st=i+1;hdr=i;break}}
   const items=[];
-  rows.forEach((r,i)=>{if(i<st)return;const it={ean:String(r[0]||'').trim(),host:String(r[1]||'').trim(),nome:String(r[2]||'').trim(),row:i};if(it.ean.length>=8||/^\d{4,}$/.test(it.host))items.push(it)});   // v83: linha só com o código interno (Host) também entra
+  rows.forEach((r,i)=>{if(i<st)return;const it={ean:String(r[0]||'').trim(),host:String(r[1]||'').trim(),nome:String(r[2]||'').trim(),row:i};if(/^\d{8,14}$/.test(it.ean.replace(/[\s']/g,''))||/^\d{4,}$/.test(it.host))items.push(it)});   // v1.2: EAN só com dígitos (antes qualquer texto de relatório virava item "não achado" e trocava o Panfleto bom)   // v83: linha só com o código interno (Host) também entra
   return{items,hdr,per:encPeriodo(rows.slice(0,hdr>=0?hdr:st))}}   // per = dia/período do título (linhas acima do cabeçalho)
 /* CSV/TSV: detecta o separador (; tab ,) e guarda as linhas originais */
 function parseEncCSV(text){
@@ -333,7 +333,7 @@ function ensureXLSX(){
     s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
     s.onload=res;s.onerror=()=>rej(new Error('sem internet para carregar o leitor de planilhas — tente um arquivo .csv'));document.head.appendChild(s)})}
 /* ☁️ ENCARTE NA NUVEM: planilha em enc/data (grande) + aviso pequeno em live/enc → os outros aparelhos recebem em tempo real */
-let encCloudAt=0,encPending=false,encSavedAt='',encBusy=false,encLoadTs=0;   // encLoadTs = quando ESTE aparelho carregou o arquivo (v83)
+let encCloudAt=0,encPending=false,encSavedAt='',encBusy=false,encLoadTs=0,encDelPend=false,encRepete=false;   // v1.2: encDelPend = limpo sem internet, falta apagar na nuvem · encRepete = mudou durante o envio   // encLoadTs = quando ESTE aparelho carregou o arquivo (v83)
 const ab2b64=buf=>{const u=new Uint8Array(buf);let t='';for(let i=0;i<u.length;i+=0x8000)t+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(t)};
 const b642ab=b=>{const t=atob(b),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u.buffer};
 function encSaveLocal(){
@@ -341,8 +341,8 @@ function encSaveLocal(){
   return idbSave({id:'encarte',name:encSrc.name,kind:encSrc.kind,items:encItems,hdr:encSrc.hdr,text:encSrc.text,buf:encSrc.buf,savedAt:encSavedAt,cloudAt:encCloudAt,pending:encPending,per:encPer,loadTs:encLoadTs})
     .catch(()=>toast('⚠ Não consegui salvar o Panfleto neste aparelho'))}
 async function pushEnc(){
-  const c=code();if(!c||!encSrc||!encItems.length||encBusy)return;
-  encBusy=true;const at=Date.now(),prev=encCloudAt,H={'Content-Type':'application/json'};
+  const c=code();if(encBusy){encRepete=true;return}if(!c||!encSrc||!encItems.length)return;
+  encBusy=true;encRepete=false;const at=Date.now(),prev=encCloudAt,H={'Content-Type':'application/json'},ts0=encLoadTs;
   try{
     /* v83: carregado sem internet e, nesse meio-tempo, outro aparelho mandou um Panfleto MAIS NOVO → pergunta antes de substituir */
     const le=await cf(cu(c,'live/enc')).then(r=>r.json()).catch(()=>null);
@@ -354,15 +354,20 @@ async function pushEnc(){
     let r=await cf(cu(c,'enc/data'),{method:'PUT',headers:H,body:JSON.stringify(data)});if(!r.ok)throw 0;
     encCloudAt=at;lastLocal=Date.now();                                  // marca ANTES do aviso, p/ não baixar o próprio eco
     r=await cf(cu(c,'live/enc'),{method:'PUT',headers:H,body:JSON.stringify({at,name:encSrc.name})});if(!r.ok)throw 0;
-    encPending=false;await encSaveLocal();toast('☁️ Panfleto enviado para a nuvem');
+    if(encLoadTs!==ts0)encRepete=true;else{encPending=false;await encSaveLocal();toast('☁️ Panfleto enviado para a nuvem')}   // v1.2: trocou o arquivo durante o envio → manda o novo
   }catch{encCloudAt=prev;toast('⚠ Panfleto salvo só neste aparelho — não chegou na nuvem')}
-  finally{encBusy=false}
+  finally{encBusy=false;if(encRepete&&encPending){encRepete=false;setTimeout(pushEnc,0)}}
 }
 /* chamado pelo applyLive: baixa o Encarte se a nuvem tem um mais novo (e nunca sobrescreve um que ainda não foi enviado) */
+async function encApagaNuvem(c){const at=Date.now(),H={'Content-Type':'application/json'};
+  await cf(cuG(c,'enc/data'),{method:'PUT',headers:H,body:'null'}).then(r=>{if(!r.ok)throw 0});
+  await cf(cu(c,'live/enc'),{method:'PUT',headers:H,body:JSON.stringify({at,del:true})}).then(r=>{if(!r.ok)throw 0});
+  encCloudAt=at;encDelPend=false;lastLocal=Date.now();if(idb)idbSave({id:'encarte',items:[],cloudAt:at}).catch(()=>{})}
 async function syncEnc(c,le){
+  if(encDelPend){if(!encItems.length)await encApagaNuvem(c).catch(()=>{});return}   // v1.2: limpo aqui sem internet → apaga na nuvem em vez de baixar de volta
   if(encPending){pushEnc();return}
   if(!le||!le.at||le.at===encCloudAt)return;
-  if(le.del){encLimpaLocal();encCloudAt=le.at;encSaveLocal();encRender();return}   // v83: Panfleto limpo em outro aparelho
+  if(le.del){encLimpaLocal();encCloudAt=le.at;if(idb)idbSave({id:'encarte',items:[],cloudAt:le.at}).catch(()=>{});encRender();return}   // v83: Panfleto limpo em outro aparelho · v1.2: grava o limpo (antes voltava ao reabrir)
   const d=await cf(cu(c,'enc/data')).then(r=>r.json()).catch(()=>null);
   if(!d||!Array.isArray(d.items)||!d.items.length)return;
   encItems=d.items;encPer=d.per||null;encLoadTs=0;encSavedAt=d.savedAt||new Date().toLocaleString('pt-BR');   // v1.1: veio da nuvem (não foi carregado aqui)
@@ -374,11 +379,10 @@ async function syncEnc(c,le){
 /* v83: 🗑 Limpar o Panfleto (como a Lâmina e a Oferta) — some dos outros aparelhos também */
 function encLimpaLocal(){encItems=[];encPer=null;encSrc=null;encSavedAt='';encPending=false;encLoadTs=0;axQ.enc='';const q=$('enc-q');if(q)q.value='';$('enc-title').textContent='';$('enc-title').style.display='none'}
 $('enc-del').onclick=async()=>{if(!encItems.length||!confirm('Limpar o Panfleto deste aparelho e da nuvem?'))return;
-  encLimpaLocal();if(idb)idbSave({id:'encarte',items:[],cloudAt:encCloudAt}).catch(()=>{});encRender();renderHome&&renderHome();
-  const c=code();if(!c)return toast('Panfleto limpo');
-  try{const at=Date.now(),H={'Content-Type':'application/json'};await cf(cuG(c,'enc/data'),{method:'PUT',headers:H,body:'null'});
-    await cf(cu(c,'live/enc'),{method:'PUT',headers:H,body:JSON.stringify({at,del:true})});encCloudAt=at;lastLocal=Date.now();toast('Panfleto limpo neste aparelho e na nuvem')}
-  catch{toast('Panfleto limpo aqui — sem conexão, os outros aparelhos ainda têm')}};
+  encLimpaLocal();const c=code();encDelPend=!!c;if(idb)idbSave({id:'encarte',items:[],cloudAt:encCloudAt,del:true,pending:encDelPend}).catch(()=>{});encRender();renderHome&&renderHome();
+  if(!c)return toast('Panfleto limpo');
+  try{await encApagaNuvem(c);toast('Panfleto limpo neste aparelho e na nuvem')}
+  catch{toast('Panfleto limpo aqui — sem conexão: apaga nos outros aparelhos quando a internet voltar')}};   // v1.2: fica pendente (antes voltava ao reabrir)
 async function loadEncFile(file){
   if(!file)return;
   $('enc-title').style.display='';
@@ -393,7 +397,7 @@ async function loadEncFile(file){
     }
     if(!src.items.length){$('enc-title').textContent=encItems.length?`${encSrc.name} · ${encItems.length} itens${encPerMeta()}`:'';if(!encItems.length)$('enc-title').style.display='none';
       return toast('Não achei itens neste arquivo — o Panfleto anterior foi mantido')}   // v83: antes trocava por "0 itens" e travava a sincronização
-    encItems=src.items;encPer=src.per||null;encSrc={...src,name:file.name};encLoadTs=Date.now();
+    encItems=src.items;encPer=src.per||null;encSrc={...src,name:file.name};encLoadTs=Date.now();encDelPend=false;
     $('enc-title').textContent=`${file.name} · ${encItems.length} itens${encPerMeta()}`;
     encSavedAt=new Date().toLocaleString('pt-BR');encPending=!!code();   // pendente até chegar na nuvem
     encSaveLocal().then(pushEnc);

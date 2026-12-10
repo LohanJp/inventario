@@ -84,7 +84,8 @@ function histDiag(S,r){
   const cob=r&&r._ct!==null&&r._ct!==undefined&&isFinite(r._ct)?Math.round(r._ct):null;
   const segura=cob!==null&&cob>30?` ${cob} dias de estoque: segure o pedido.`:'';
   if(A.length<5||B.length<5)return{...out,c:'dem',t:'Poucos dias confiáveis',d:'Faltam dias com estoque e venda calculada para apontar uma causa. Tente um período maior.'};
-  const ab=`${f1(a)} → ${f1(b)} por dia`,delta=a?(b-a)/a:1;
+  const ab=`${f1(a)} → ${f1(b)} por dia`,delta=a?(b-a)/a:b>0?1:0;
+  if(!a&&!b&&ruptB<2)return{...out,c:'dem',t:'Sem venda no período',d:'Não houve venda estimada nos dias com estoque.',act:'Confira se o produto está na gôndola e com preço.'};   // v1.2: antes dizia "A venda subiu · 0,0 → 0,0"
   if(ruptB>=2){const perd=Math.round(ruptB*Math.max(a,b));   // v84: as un. perdidas são dos MESMOS dias citados na frase
     if(delta>-0.15)return{...out,c:'rup',t:'Faltou estoque',d:`Ficou zerado em ${ruptB} dia${ruptB>1?'s':''} dos últimos ${S.length-Math.floor(S.length/2)} dias. Nos dias com estoque a venda estimada seguiu em ~${f1(b)} por dia${perd?` — ≈${f0(perd)} un. deixaram de ser vendidas`:''}.`,
       act:'O MDV do sistema caiu por causa da falta, não da procura: peça antes de zerar.'};

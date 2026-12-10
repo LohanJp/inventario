@@ -99,7 +99,7 @@ const NUM=/^[\d.]+$/,AN=/[a-z0-9]/;
 function score(r,T,rel){const h=r._h;let sc=0;
   for(const t of T){const wt=NUM.test(t)?1:3;let w=0,i=h.indexOf(t);                 // número pesa menos que palavra
     if(i>=0){w=1;while(i>=0){if(i===0||!AN.test(h[i-1])){w=2;break}i=h.indexOf(t,i+1)}}  // 2 = começa uma palavra · 1 = no meio
-    if(!w&&t.length>=5)for(let k=t.length-1;k>=3&&!w;k--){                            // abreviação: "liquido" acha "LIQ."
+    if(!w&&t.length>=5&&!NUM.test(t))for(let k=t.length-1;k>=3&&!w;k--){                            // abreviação: "liquido" acha "LIQ." · v1.2: só em palavras (código ou EAN que não existe mostrava outro produto)
       const q=t.slice(0,k);let j=h.indexOf(q);
       while(j>=0){if((j===0||!AN.test(h[j-1]))&&!AN.test(h[j+k]||' ')){w=1;break}j=h.indexOf(q,j+1)}}
     if(w)sc+=wt*w;else if(!rel)return 0}                                              // modo parcial (rel) aceita palavras faltando
@@ -182,6 +182,7 @@ const deriveChave=()=>[planoRecs,estoqueMap,transitMap,estoqueLoaded,transitLoad
 function deriveLive(){const k=deriveChave();if(!_dFor||k.some((v,i)=>v!==_dFor[i]))return derive();
   for(const r of allRecords)r._d=doneSet.has(key(r));deriveFim()}
 function deriveFim(){_dFor=deriveChave();
+  if(typeof rcdConfere==='function')rcdConfere();   // v1.2: a ⛔ Ruptura CD sai (trânsito/entrada) assim que o relatório chega, não só ao abrir o Pedido
   updBadge();
   if(encItems.length){encDirty=true;if(curTab==='enc'&&axCur==='enc')setTimeout(renderEnc,0)}   // ⚡ Encarte escondido: só marca (redesenha ao abrir)
   if($('pf-txt'))setTimeout(pfSync,0);            // e o Panfleto

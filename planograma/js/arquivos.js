@@ -124,7 +124,8 @@ const trParcial=r=>{const g=transitLoaded&&r._t>0&&trReg.reg[r.produto];const x=
 function trAjusta(p,i,qtd){const g=trReg.reg[p],r=byProd.get(p);if(!g)return;const L=(g.l&&g.l.length)?g.l:[{d:g.d,q:g.q,q0:g.q}],x=L[i];if(!x)return;
   x.q=Math.max(0,x.q-(qtd===undefined?x.q:qtd));let F=L.filter(y=>y.q>0);const tot=r&&r._t>0?r._t:g.q,soma=F.reduce((s,y)=>s+y.q,0);
   const cf0=g.cf;
-  if(tot>soma){const dd=cf0||String(trReg.last||'').split('~')[0]||today();F.push({d:dd,q:tot-soma,q0:tot-soma});F.sort((a,b)=>a.d<b.d?-1:1);F=F.reduce((o,y)=>{const z=o[o.length-1];if(z&&z.d===y.d){z.q+=y.q;z.q0+=y.q0}else o.push({...y});return o},[])}   // mesmo dia = um lote só   // o relatório ainda mostra essa quantidade em trânsito → o que passa dos lotes é pedido novo, do dia em que o trânsito não baixou
+  const dd0=cf0||String(trReg.last||'').split('~')[0]||today();
+  if(tot>soma&&x.d<dd0){const dd=dd0;F.push({d:dd,q:tot-soma,q0:tot-soma});F.sort((a,b)=>a.d<b.d?-1:1);F=F.reduce((o,y)=>{const z=o[o.length-1];if(z&&z.d===y.d){z.q+=y.q;z.q0+=y.q0}else o.push({...y});return o},[])}   // mesmo dia = um lote só   // o relatório ainda mostra essa quantidade em trânsito → o que passa dos lotes é pedido novo, do dia em que o trânsito não baixou · v1.2: só se o lote ajustado é ANTERIOR ao último Trânsito (lote do próprio dia do relatório: a entrada veio depois dele, não é pedido novo — antes juntava e inflava o "de N")
   g.l=F;g.d=F.length?F[0].d:g.d;delete g.cf;
   trReg.last=String(trReg.last||'').split('~')[0]+'~'+Date.now();   // carimbo de edição: os outros aparelhos recebem o ajuste
   trDirty=true;trSalva();if(typeof trEnvia==='function')trEnvia()}

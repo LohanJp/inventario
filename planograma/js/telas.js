@@ -46,13 +46,14 @@ let ptrBusy=false;
 async function puxarAtualizar(){
   if(ptrBusy)return;ptrBusy=true;const bt=$('fresh-upd');bt.classList.add('gira');bt.setAttribute('aria-busy','true');
   const aba=curTab,f={...F},q=$('q').value,c=code(),realGo=go;
-  let nuvemOk=false;
+  let nuvemOk=false,quer=null;
   try{
     if(c&&navigator.onLine!==false){
       go=()=>{};                                                 // loadRecords() voltaria para o Resumo e limparia os filtros: segura enquanto baixa
       try{nuvemOk=await loadFromCloud(c);if(nuvemOk)startSSE(c)}finally{go=realGo}}
     if(allRecords.length){if(!nuvemOk)derive();F=f;$('q').value=q}
-    go(aba,true);
+    {const ta=document.querySelector('.tabs>.tab-active');quer=ta&&ta.id?ta.id.slice(2):null}
+    go(quer||aba,true);   // v1.2: fica na aba que você tocou durante o Atualizar (antes voltava sozinho para a anterior)
     toast(nuvemOk?'Atualizado com a nuvem ✓':c&&(navigator.onLine===false||cloudErr)?'⚠ Sem conexão com a nuvem — mostrando os dados do aparelho':'Atualizado ✓');   // v73: não diz "Atualizado" quando a nuvem falhou
   }catch(e){toast('⚠ Não consegui atualizar: '+(e&&e.message||e))}
   finally{ptrBusy=false;bt.classList.remove('gira');bt.removeAttribute('aria-busy')}}
@@ -81,7 +82,7 @@ function go(s,fromPop){
  document.querySelectorAll('#nav .tab-link').forEach(b=>b.classList.toggle('tab-link-active',b.dataset.s===s));
  $('tab-title').textContent=TITLES[s]||'';
  if(s==='home')renderHome();if(s==='prod')renderList(true);if(s==='data')renderData();if(s==='ped')renderPed();
- if(s==='enc'){axSeg();if(axCur==='pan')pfOpen();if(axCur==='dia')ofOpen();if(axCur==='enc'&&encDirty)renderEnc()}
+ if(s==='enc'){axSeg();if(axCur==='pan')pfOpen();if(axCur==='dia')ofOpen();if(axCur==='enc'&&(encDirty||encItems.length))renderEnc()}   // v1.2: sempre redesenha ao abrir
  el.scrollTop=0;
  if(s!==curTab&&s!=='prod'&&!document.documentElement.classList.contains('abr'))anima(el,[{opacity:0},{opacity:1}],140);   // v92 (A7): só opacidade e sem Produtos (medido: com a lista virtual custa +100 a 150 ms de CPU a 4×; deslocar recalcula os content-visibility)
  if(!fromPop&&s!==curTab){                                      // registra no histórico (home → aba; entre abas não empilha)
@@ -111,7 +112,8 @@ const setHSist=v=>{const mudou=v!==hSist;hSist=v;try{localStorage.setItem('plano
    Convenção para quem mexer no Resumo: marque a barra com class="cresce" (transform-origin à esquerda no CSS) — não precisa mexer aqui. */
 function resumoCresce(){if(mqRM.matches)return;document.querySelectorAll('#s-home .cresce').forEach(u=>anima(u,[{transform:'scaleX(0)'},{transform:'scaleX(1)'}],220));anima($('h-ring').firstElementChild,[{opacity:.35},{opacity:1}],220)}
 let homeEspera=true;   // v90 (Lohan): na abertura o Resumo é o ÚLTIMO a ser desenhado (depois de Produtos, Pedido e preços) — nuvem.js › depoisDeAbrir libera
-function renderHome(){if(abrindo||homeEspera)return;let n=allRecords.length;   // v72: na abertura ficam os esqueletos até os dados chegarem
+function renderHome(){if(typeof rcdConfere==='function')rcdConfere();   // v1.2: o Resumo também confere a saída da ⛔ Ruptura CD
+if(abrindo||homeEspera)return;let n=allRecords.length;   // v72: na abertura ficam os esqueletos até os dados chegarem
 renderBan();
  {const f=[!estoqueLoaded&&'Cobertura',!transitLoaded&&'Trânsito'].filter(Boolean),e=$('h-parc');e.hidden=!n||!f.length;   // v83: relatório faltando → avisa que os números são parciais
   if(n&&f.length)e.textContent=`⚠ Falta ${f.join(' e ')}: números parciais${!transitLoaded?' (sem Trânsito não há Ruptura CD)':''}`}
@@ -196,7 +198,7 @@ function fsugShow(){const q=$('q');if(F.fg||document.activeElement!==q||!allReco
 const LSH='planograma_hist3';try{localStorage.removeItem('planograma_hist');localStorage.removeItem('planograma_hist2')}catch{}   // hist3 (v60): situações novas (Ruptura loja × Ruptura CD) — recomeça   // hist2: a conta mudou (sem falta no CD) — recomeça para não comparar com a conta antiga
 let HIST={};try{HIST=JSON.parse(localStorage.getItem(LSH)||'{}')||{}}catch{HIST={}}
 const isoDe=s=>{const d=dmy(s);return d?d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'):''};
-function histGrava(){const k=isoDe(currentMeta&&currentMeta.date);if(!k||!allRecords.length||!estoqueLoaded)return;   // sem Cobertura a base de cálculo é outra: não grava
+function histGrava(){const k=isoDe(currentMeta&&currentMeta.date);if(!k||!allRecords.length||!estoqueLoaded||!transitLoaded)return;   // sem Cobertura (ou, v1.2, sem Trânsito) a base de cálculo é outra: não grava
   const conta=R=>{const c={n:R.length,rup:0,rcd:0,crit:0,aten:0,ok:0};for(const r of R)if(r._k in c)c[r._k]++;return c};
   const base=allRecords,novo={t:conta(base),s1:conta(base.filter(isCD))},velho=HIST[k];
   if(velho&&JSON.stringify(velho)===JSON.stringify(novo))return;
@@ -350,8 +352,11 @@ const swDep=d=>`<b class="ia" aria-hidden="true"></b><span>${d?'Desmarcar':'Dep�
 const swLbl={ok:d=>d?'Reabrir':'Marcar feito',dep:d=>d?'Desmarcar do depósito':'Marcar para o depósito',add:t=>t==='Já no pedido'?t:'Adicionar ao pedido',del:()=>'Excluir'};
 const swli=(inner,done,cls,txt,ico,p)=>`<li class="swipeout swr"><div class="swipeout-content">${inner}</div>${done===null?'':`<div class="swipeout-actions-left"><a class="swipeout-overswipe sw-ok" data-sw="ok" aria-label="${swLbl.ok(done)}">${swOk(done)}</a></div>`}<div class="swipeout-actions-right">${p===undefined?'':`<a class="sw-dep${depMap[p]?' on':''}" data-sw="dep" aria-label="${swLbl.dep(depMap[p])}">${swDep(depMap[p])}</a>`}<a class="swipeout-overswipe sw-${cls}" data-sw="${cls}" aria-label="${esc((swLbl[cls]||(()=>txt))(txt))}"><b>${ico}</b><span>${txt}</span></a></div></li>`;
 const swrap=(inner,done,cls,txt,ico,p)=>`<div class="swl"><ul>${swli(inner,done,cls,txt,ico,p)}</ul></div>`;   // fora da lista virtual (Pedido, Panfleto, Lâmina, Oferta do dia)
+/* v1.2: a lista virtual troca os cartões ao redesenhar → repinta o cartão que está NA TELA agora (antes o Desfazer pintava um cartão que já tinha saído) */
+const cartaoAtual=(c,p)=>c&&c.isConnected?c:document.querySelector(`section.on .p[data-p="${CSS.escape(p)}"]`)||c;
+function pintaFeito(c,p,d){const el=cartaoAtual(c,p);if(!el)return;el.classList.toggle('done',d);const g=el.closest('.swr');if(g){const a=g.querySelector('[data-sw=ok]');if(a){a.innerHTML=swOk(d);a.setAttribute('aria-label',swLbl.ok(d))}}}
 function toggleDone(r,c){setFeito(r.produto,!r._d);updBadge();c.classList.toggle('done',r._d);
-  const g=c.closest('.swr'),pinta=()=>{c.classList.toggle('done',r._d);if(g){const a=g.querySelector('[data-sw=ok]');if(a){a.innerHTML=swOk(r._d);a.setAttribute('aria-label',swLbl.ok(r._d))}}};pinta();
+  const pinta=()=>pintaFeito(c,r.produto,r._d);pinta();
   if(r._d)copyEAN(r.automacao||r.produto,'',true);
   toastUndo(r._d?'✓ Feito · EAN copiado':'↩ Reaberto',   // v84: aviso com Desfazer, como no Pedido
    ()=>{setFeito(r.produto,!r._d);updBadge();pinta()})}
@@ -525,7 +530,7 @@ const novaDim=r=>F.d111&&NOVA>0&&is111(r)?novaLarg(r,NOVA):null;
 /* GIRO (nov/2026): filtro da folha de Filtros de Produtos ('' = todos) */
 const giroR=r=>String(r.giro||'').trim().toUpperCase();
 const giroOk=(r,g=F.giro)=>!g||giroR(r)===g;
-const catOk=r=>!F.cat||r.categoria===F.cat||(r.categoria||'').startsWith(F.cat+'->');   // nível pai inclui os filhos
+const catOk=r=>F.src==='cat'?(r.categoria||'')===(F.cat||''):!F.cat||r.categoria===F.cat||(r.categoria||'').startsWith(F.cat+'->');   // nível pai inclui os filhos · v1.2: a barra do Resumo conta a categoria EXATA, e a lista que ela abre também (antes vinham os filhos e o número não batia)
 /* v61: os filtros "Esconder Ruptura CD" e "também os em trânsito" valem em TODA lista (na v60 paravam de agir com uma situação
    escolhida, e o botão parecia quebrado). Só o Resumo ignora os filtros; quando a lista esconde algo, o contador avisa quanto. */
 const SIT_CH=new Set(['cd','trans','cdx']);   // v95: "Rupt. CD confirmada" (⛔ do Pedido, na mão ou pelo relatório do CD) mostra todas, mesmo com "Esconder Ruptura CD" · na lista "Em trânsito" o filtro de trânsito não age (senão ela ficaria vazia)
@@ -614,13 +619,14 @@ function renderFlt(){refreshDep();
    <label class="fs-ln"><span>Esconder Ruptura CD<small>Sist. 1 sem trânsito e com menos de 40% do cadastro</small></span><input type="checkbox" id="fs-nocd" class="sw-i"${D.noCD?' checked':''}><span class="sw-t fs-tg"></span></label>${D.noCD?`
    <label class="fs-ln fs-sub"><span>Esconder também os em trânsito<small>Todo item com trânsito a caminho, de qualquer estoque</small></span><input type="checkbox" id="fs-nocdtr" class="sw-i"${D.noCDTr?' checked':''}><span class="sw-t fs-tg"></span></label>`:''}`;
   fltCounts()}
-function openFlt(keep){if(!keep||!D)D={chip:F.chip,cat:F.cat||'',ent:F.ent||'',giro:F.giro||'',noCD:cdOn(),noCDTr:cdTrOn(),d111:!!F.d111,capx:!!F.capx,nova:NOVA||null,cob:F.cob?{...F.cob}:null};renderFlt();fltSheet.open();pushOv('flt')}
+function openFlt(keep){if(!keep||!D)D={src:F.src||'',cd0:cdOn(),cdtr0:cdTrOn(),chip:F.chip,cat:F.cat||'',ent:F.ent||'',giro:F.giro||'',noCD:cdOn(),noCDTr:cdTrOn(),d111:!!F.d111,capx:!!F.capx,nova:NOVA||null,cob:F.cob?{...F.cob}:null};renderFlt();fltSheet.open();pushOv('flt')}
 function closeFlt(){if(fltSheet.opened)fltSheet.close()}
 $('flt-btn').onclick=()=>openFlt();
 $('flt-sheet-x').onclick=closeFlt;$('flt-cancel').onclick=closeFlt;
 $('flt-clear').onclick=()=>{D={chip:'all',cat:'',ent:ENT0,giro:'',noCD:false,noCDTr:false,d111:false,capx:false,nova:D.nova,cob:null,limpou:true};renderFlt()};
 $('flt-apply').onclick=()=>{F.src='';if(D.limpou)F.cadx=false;   // Limpar também tira o filtro da conferência do cadastro
-  F.chip=D.chip;F.cat=D.cat;F.ent=D.ent;F.giro=D.giro||'';F.cob=cobOn(D.cob)?{op:D.cob.op,d:D.cob.d}:null;noCD=D.noCD;noCDTr=!!D.noCDTr;salvaCD();if(D.lim>0){LIMITE=D.lim;try{localStorage.setItem('planograma_limcob',LIMITE)}catch{}}F.d111=!!D.d111;F.capx=!!D.capx;NOVA=D.nova>0?D.nova:null;try{localStorage.setItem('planograma_cobnova',NOVA||'')}catch{};closeFlt();renderList(true)};
+  F.chip=D.chip;F.cat=D.cat;F.ent=D.ent;F.giro=D.giro||'';F.cob=cobOn(D.cob)?{op:D.cob.op,d:D.cob.d}:null;if(!D.src||D.limpou||D.noCD!==D.cd0||!!D.noCDTr!==!!D.cdtr0){noCD=D.noCD;noCDTr=!!D.noCDTr;salvaCD()}   // v1.2: vindo de um atalho do Resumo, só grava "Esconder Ruptura CD" se você mexeu nele (antes trocava a preferência sozinho)
+  if(D.lim>0){LIMITE=D.lim;try{localStorage.setItem('planograma_limcob',LIMITE)}catch{}}F.d111=!!D.d111;F.capx=!!D.capx;NOVA=D.nova>0?D.nova:null;try{localStorage.setItem('planograma_cobnova',NOVA||'')}catch{};closeFlt();renderList(true)};
 $('flt-list').onclick=e=>{
   const nq=e.target.closest('[data-nq]');if(nq){D.nova=+nq.dataset.nq;return renderFlt()}
   const ns=e.target.closest('[data-nstep]');if(ns){D.nova=Math.max(0,(D.nova>0?D.nova:0)+ +ns.dataset.nstep)||null;return renderFlt()}

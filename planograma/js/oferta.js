@@ -155,7 +155,7 @@ async function syncOf(c,lof){
   for(let w=0;w<7;w++){
     const loc=ofDays[w],ca=lof&&lof['d'+w];
     if(loc&&loc.del){if(loc.pending)delNuvem('of',w);continue}              // apagada aqui sem internet: manda apagar, não baixa de volta
-    if(loc&&loc.pending){pushOf(w);continue}
+    if(loc&&loc.pending){if(!(ca&&ca!==loc.cloudAt&&ca>(loc.at||0))||confirm(`A nuvem tem uma Oferta do dia mais nova para o mesmo dia (de outro aparelho). Substituir pela deste aparelho (${loc.name||'planilha'})?`)){pushOf(w);continue}loc.pending=false}   // v1.2: antes a carregada sem internet apagava a mais nova do outro aparelho sem perguntar
     if(!ca){
       if(loc&&loc.cloudAt){ofDays[w]=null;ch=true;if(idb)idbSave({id:'oferta-d'+w,w,items:[]}).catch(()=>{})}     // apagada em outro aparelho
       else if(loc){loc.at=loc.at||Date.now();loc.pending=true;if(idb)idbSave(loc).catch(()=>{});pushOf(w)}       // só existe neste aparelho → envia
@@ -261,7 +261,7 @@ function axShow(k){
   $('ax-lbl').textContent=AXL[k];
   document.querySelectorAll('#ax-menu .axi').forEach(b=>b.classList.toggle('on',b.dataset.ax===k));
   $('ax-menu').style.display='none';
-  if(k==='pan')pfOpen();if(k==='dia')ofOpen();if(k==='enc'&&encDirty)renderEnc()}
+  if(k==='pan')pfOpen();if(k==='dia')ofOpen();if(k==='enc'&&(encDirty||encItems.length))renderEnc()}   // v1.2: sempre redesenha ao abrir, como a Lâmina e a Oferta (antes o "Feito" ficava velho)
 $('ax-btn').onclick=e=>{e.stopPropagation();const m=$('ax-menu');m.style.display=m.style.display==='none'?'block':'none'};
 $('ax-menu').onclick=e=>{const b=e.target.closest('.axi');if(b)axShow(b.dataset.ax)};
 document.addEventListener('click',e=>{if(!e.target.closest('.axw'))$('ax-menu').style.display='none'});

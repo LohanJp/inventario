@@ -74,7 +74,8 @@ function setFeito(prod,v){v=!!v;const r=byProd.get(prod);if(r&&!!r._d!==v){v?don
   const x=pedido.find(y=>y.p===prod);if(x&&!!x.done!==v){x.done=v;if(v)x.dt=today();else delete x.dt;savePed()}}   // v1.1: dt = dia em que foi concluído (o relatório de Ruptura do CD não reabre o que foi concluído depois dele)
 function addPed(r,q,noSave){if(inPed(r.produto))return false;
   const old=pedido.find(x=>x.p===r.produto&&x.done);   // v83 FEITO É UM SÓ: item concluído que volta ao pedido é REABERTO (mantém urgência/obs.) e deixa de ser feito em todo lugar
-  if(old){old.done=false;old.date=tomorrow();if(q)old.q=q}else{pedido=pedido.filter(x=>x.p!==r.produto);pedido.push({p:r.produto,d:r.descricao,q:q||'',date:tomorrow(),added:today(),done:false})}
+  if(old){old.done=false;delete old.dt;delete old.rcdA;old.date=tomorrow();if(q)old.q=q}   // v1.2: reaberto por você deixa de ser "posto pelo relatório" (antes sumia sozinho na saída da ruptura)
+  else{pedido=pedido.filter(x=>x.p!==r.produto);pedido.push({p:r.produto,d:r.descricao,q:q||'',date:tomorrow(),added:today(),done:false})}
   if(r._d){doneSet.delete(key(r));r._d=false;lsSave()}
   if(!noSave)savePed();return true}
 function renderBan(){const n=pend().length,t=pedido.filter(x=>!x.done&&inTransit(x)).length;
@@ -138,10 +139,11 @@ $('plist').addEventListener('click',e=>{const s=e.target.closest('summary');if(!
   if(d&&!d.open)d.dataset.anim=1;if(d&&!d.open&&b&&!b.childElementCount){const f=pedGB[b.dataset.g];if(f)b.innerHTML=f()}},true);   // v92 (A8): só o toque do usuário anima   // lembra se o grupo está aberto
 function swAddPed(r,li,c){
   if(inPed(r.produto))return toast('Já está no pedido');
-  addS(r);const sp=li&&li.querySelector('[data-sw=add] span');if(sp){sp.textContent='Já no pedido';sp.parentNode.setAttribute('aria-label','Já no pedido')}
+  const conc=pedido.find(y=>y.p===r.produto&&y.done),antes=conc?{...conc}:null,eraFeito=!!r._d;   // v1.2: era um concluído → o Desfazer devolve como estava
+  addS(r);if(eraFeito&&typeof pintaFeito==='function')pintaFeito(c,r.produto,false);const sp=li&&li.querySelector('[data-sw=add] span');if(sp){sp.textContent='Já no pedido';sp.parentNode.setAttribute('aria-label','Já no pedido')}   // v1.2: reabriu → o cartão deixa de aparecer riscado
   if(c&&!c.querySelector('.ent.ped')){const sb=c.querySelector('.sb');if(sb){const e1=sb.querySelector('.ent');if(e1)e1.insertAdjacentHTML('afterend',' '+PEDBADGE);else sb.insertAdjacentHTML('beforeend',' '+PEDBADGE)}}   // 🛒 logo depois do selo CD
   anima(c&&c.querySelector('.ent.ped'),[{transform:'scale(.4)',opacity:0},{transform:'scale(1)',opacity:1}],180,EASE_POP);   // v92 (A4): o selo entra no cartão
-  toastUndo(addMsg(r),()=>{const i=pedido.findIndex(y=>y.p===r.produto&&!y.done);if(i<0)return;pedido.splice(i,1);savePed();if(sp&&sp.isConnected)sp.textContent='Pedido';const b=c&&c.querySelector('.ent.ped');if(b)b.remove();updBadge();const s=document.querySelector('section.on');if(s&&s.id==='s-home')renderHome()})}   // v84: Desfazer também aqui (a ajuda promete em todos os gestos)
+  toastUndo(addMsg(r),()=>{const i=pedido.findIndex(y=>y.p===r.produto&&!y.done);if(i<0)return;if(antes){pedido[i]=antes;savePed();if(eraFeito){setFeito(r.produto,true);if(typeof pintaFeito==='function')pintaFeito(c,r.produto,true)}}else{pedido.splice(i,1);savePed()}if(sp&&sp.isConnected)sp.textContent='Pedido';const b=c&&c.querySelector('.ent.ped');if(b)b.remove();updBadge();const s=document.querySelector('section.on');if(s&&s.id==='s-home')renderHome()})}   // v84: Desfazer também aqui (a ajuda promete em todos os gestos)
 /* ═══ GESTOS (Framework7 swipeout) — Produtos, Pedido, Panfleto, Lâmina e Oferta do dia ═══
    → concluir / reabrir · ← pedido (Produtos e anexos) ou excluir (Pedido) + 🔎 depósito em todas. Arrastar até o fim já executa a ação. */
 let swBlock=0;
@@ -163,7 +165,7 @@ document.addEventListener('click',e=>{
     const x=pedido.find(y=>y.p===c.dataset.p);if(!x){app.swipeout.close(li);return}
     if(act==='ok'){app.swipeout.close(li);setTimeout(()=>{const v=!x.done;setFeito(x.p,v);renderPed();   // → concluir: volta suave e alterna
       toastUndo(v?'✓ Feito':'↩ Reaberto',()=>{setFeito(x.p,!v);renderPed()})},260)}   // v73: aviso com Desfazer (como o excluir) · v92 (C18): o mesmo texto de Produtos, sem o nome do produto (regra 6)
-    else if(act==='del'){app.swipeout.delete(li,()=>{const idx=pedido.indexOf(x);if(idx<0)return;pedido.splice(idx,1);savePed();renderPed();   // ← excluir: sai da tela e aparece "Desfazer"
+    else if(act==='del'){app.swipeout.delete(li,()=>{let idx=pedido.indexOf(x);if(idx<0)idx=pedido.findIndex(y=>y.p===x.p&&!!y.done===!!x.done);if(idx<0)return;pedido.splice(idx,1);savePed();renderPed();   // ← excluir: sai da tela e aparece "Desfazer"
       toastUndo('Removido do pedido',()=>{if(pedido.some(y=>y.p===x.p))return;pedido.splice(Math.min(idx,pedido.length),0,x);savePed();renderPed()})})}   // v84: se o item já voltou (outro aparelho/leitor), não duplica
     return}
   const r=byProd.get(c.dataset.p);app.swipeout.close(li);if(!r)return;   // PRODUTOS / ANEXOS
@@ -310,7 +312,7 @@ const tP0=r=>transitLoaded&&r._t>0;
 
 /* v70: tocar no fornecedor da ficha (aba Cadastro) → Produtos com todos os itens dele */
 $('sheetc').addEventListener('click',e=>{const b=e.target.closest('[data-lote]');if(!b||!fichaR)return;const i=+b.dataset.lote,r=fichaR;
-  if(b.dataset.ac==='parte'){const v=prompt('Quantas unidades desse lote chegaram? (confira na nota de entrada)');const n=Math.round(+String(v||'').replace(',','.'));if(!(n>0))return;trAjusta(r.produto,i,n)}
+  if(b.dataset.ac==='parte'){const v=prompt('Quantas unidades desse lote chegaram? (confira na nota de entrada)');const n=Math.round(+String(v||'').replace(/\./g,'').replace(',','.'));if(!(n>0))return;const lq=(((trReg.reg[r.produto]||{}).l||[])[i]||{}).q;if(lq&&n>lq&&!confirm(`O lote tem ${f0(lq)} un e você digitou ${f0(n)}. Contar o lote inteiro como chegado?`))return;trAjusta(r.produto,i,Math.min(n,lq||n))}   // v1.2: "1.000" = mil (antes virava 1) e aviso quando passa do lote
   else{if(!confirm('Esse lote chegou todo? O que ainda estiver em trânsito passa a contar da última entrada.'))return;trAjusta(r.produto,i)}
   toast('Lotes do trânsito ajustados');openSheet(r);const t=document.querySelector('#sheetc [data-ft="mov"]');if(t)t.click()});
 $('sheetc').addEventListener('click',e=>{const b=e.target.closest('.kv-lnk[data-fg]');if(!b)return;const k=b.dataset.fg;closeSheet();
