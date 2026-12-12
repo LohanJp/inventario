@@ -394,7 +394,7 @@ $('b-cloudjson').onclick=async()=>{
 /* Envia relatório para a nuvem — separado por tipo, com guarda de data E HORA (2 relatórios do mesmo dia não se confundem) */
 /* ═══ v85 ENVIO AUTOMÁTICO ═══ anexou relatório → sobe sozinho (sem tocar no aviso). O que não subiu (sem internet, erro, app fechado)
    tenta de novo quando a internet volta e na próxima abertura. Nunca dois envios ao mesmo tempo. */
-let enviando=false,envDeNovo=false,envT=null,multiCarregando=false;
+let enviando=false,envDeNovo=false,envT=null,multiCarregando=false,envVisto={};   // envVisto = marcas de relatório que o envio em andamento viu ao começar
 const histPendente=()=>{try{return !!localStorage.getItem('planograma_histpend')}catch{return false}};
 function agendaEnvio(ms){if(!code()||!planoRecs.length)return;clearTimeout(envT);envT=setTimeout(envioAuto,ms||2500)}
 async function envioAuto(){if(!Object.keys(relNovo).length&&!histPendente())return;
@@ -404,9 +404,11 @@ async function envioAuto(){if(!Object.keys(relNovo).length&&!histPendente())retu
 $('b-up').onclick=async()=>{
   if(enviando){envDeNovo=true;return}
   enviando=true;renderBan();
-  try{await enviaNuvem()}finally{enviando=false;renderBan();if(envDeNovo){envDeNovo=false;agendaEnvio(1500)}}};
+  try{await enviaNuvem()}finally{enviando=false;renderBan();
+    if(envDeNovo||Object.keys(relNovo).some(k=>relNovo[k]!==envVisto[k])){envDeNovo=false;agendaEnvio(1500)}}};   // v1.3: chegou relatório durante o envio → envia de novo
 addEventListener('online',()=>agendaEnvio(1500));
 async function enviaNuvem(){
+  envVisto={...relNovo};const rv=envVisto;
   if(!planoRecs.length)return toast('Nada para enviar');
   const c=code()||askCode();if(!c)return;
   busy(true,'Verificando nuvem…');
@@ -418,7 +420,7 @@ async function enviaNuvem(){
       const pm=pi.meta||{date:pi.date};
       if(tsMeta(pm)>tsMeta(currentMeta)){
         busy(false);
-        if(!confirm(`A nuvem tem um planograma mais recente (${metaTxt(pm)}) do que o seu (${metaTxt(currentMeta)}).\nSobrescrever mesmo assim?`)){setRelNovo('p',false);pulaPlano=true}   // v85: manteve a nuvem — não pergunta de novo · v1.1: Cobertura e Trânsito continuam indo
+        if(!confirm(`A nuvem tem um planograma mais recente (${metaTxt(pm)}) do que o seu (${metaTxt(currentMeta)}).\nSobrescrever mesmo assim?`)){relLimpa('p',rv.p);pulaPlano=true}   // v85: manteve a nuvem — não pergunta de novo · v1.1: Cobertura e Trânsito continuam indo
         busy(true,'Enviando…');
       }
     }
@@ -436,7 +438,7 @@ async function enviaNuvem(){
           meta:currentMeta})}).then(r=>{if(!r.ok)throw Error('Falha ao enviar info')})
     ]);
     put(c,'plano/records',null);put(c,'plano/v2',null);put(c,'data',null);put(c,'info',null);   // v76: apaga o formato antigo e o backup da versão velha (data/info de 21/10, que o app não lê)
-    setRelNovo('p',false);
+    relLimpa('p',rv.p);
     }catch(e){fails.push('planograma')}
     if(encSrc&&encItems.length&&encPending)await pushEnc();   // Encarte vai junto, só se foi carregado aqui e ainda não subiu (v1.1: antes subia sempre e podia apagar um Panfleto mais novo de outro aparelho)
     /* v1.1: pedido, concluídos e 🔎 NÃO vão mais por cima da nuvem aqui (apagavam o que o outro aparelho fez e este ainda não tinha recebido).
@@ -455,9 +457,9 @@ async function enviaNuvem(){
             cf(cu(c,'trans/info'),{method:'PUT',headers:{'Content-Type':'application/json'},
               body:JSON.stringify({exportedAt:now,date:tl.date||'',meta:transitMeta||null,total:Object.keys(transitMap).length})})
           ]);
-          if(rs.every(r=>r.ok)){tUp=true;setRelNovo('t',false)}else fails.push('trânsito');
+          if(rs.every(r=>r.ok)){tUp=true;relLimpa('t',rv.t)}else fails.push('trânsito');
         }catch{fails.push('trânsito')}
-      }else{setRelNovo('t',false);cfErros.push({parte:'trans',status:0,msg:'mantido o da nuvem (mais novo)',at:now})}   // v85: decisão tomada — não pergunta de novo; o motivo fica no diag
+      }else{relLimpa('t',rv.t);cfErros.push({parte:'trans',status:0,msg:'mantido o da nuvem (mais novo)',at:now})}   // v85: decisão tomada — não pergunta de novo; o motivo fica no diag
     }
     // Envia a Cobertura (MDV, cobertura e estoque do relatório), se carregada
     let eUp=false,eNote='';
@@ -475,8 +477,8 @@ async function enviaNuvem(){
           const r2=await cf(cu(c,'estq/info'),{method:'PUT',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({exportedAt:now,name:(await idbGet('estoque').catch(()=>null)||{}).name||'cobertura',meta:estoqueMeta||null,total:Object.keys(estoqueMap).length,fmt:3})});
           if(!r2.ok)throw Error('info');put(c,'estq/data',null);put(c,'estq/v2',null);   // v76/v81: apaga os formatos antigos
-          eUp=true;setRelNovo('c',false);
-        }else{eNote=' · cobertura NÃO enviada (nuvem é mais nova)';setRelNovo('c',false)}   // v85: decisão tomada — não pergunta de novo
+          eUp=true;relLimpa('c',rv.c);
+        }else{eNote=' · cobertura NÃO enviada (nuvem é mais nova)';relLimpa('c',rv.c)}   // v85: decisão tomada — não pergunta de novo
       }catch(e){fails.push('cobertura')}
     }
     await trEnvia();
@@ -585,13 +587,14 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v1.2';
+const APP_VER='v1.3';
 const verNum=v=>{const m=/^v(\d+)\.(\d+)$/.exec(String(v||''));return m?1000*+m[1]+(+m[2]):parseInt(String(v||'').replace(/\D/g,''),10)||0};   // 'v9' < 'v45' < 'v95' < 'v1.1' < 'v1.2' (dez/2026: numeração nova a partir da v1.1)
 function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  'v1.3':['☁️ Relatório carregado enquanto outro está subindo não fica mais para trás: sobe sozinho logo em seguida'],
   'v1.2':['🛠 Telas revisadas: Desfazer e deslizar sempre no cartão certo, busca por código não mostra outro produto, Panfleto e Oferta não voltam nem se sobrescrevem entre aparelhos, Ruptura CD sai assim que o relatório chega'],
   'v1.1':['🛡 Revisão da agência de bugs: o celular e o PC não apagam mais o que o outro marcou (feitos, 🔎, pedido), relatório vazio ou de ontem não estraga os dados, e o app não trava mais quando a nuvem não responde'],
   v95:['⛔ Ruptura do CD usa o mesmo Confirmar Ruptura CD do Pedido; sai sozinha pelo trânsito, pela entrada no estoque ou por um relatório novo sem o item'],

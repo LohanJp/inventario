@@ -50,9 +50,13 @@ function tPausa(k,on){if(!$('toast').classList.contains('on'))return;
   t.addEventListener('focusin',()=>tPausa('f',true));t.addEventListener('focusout',e=>{if(!t.contains(e.relatedTarget))tPausa('f',false)})}
 /* v65: relatórios carregados de ARQUIVO neste aparelho e ainda não enviados para a nuvem (p = planograma, c = cobertura, t = trânsito) → aviso no Resumo */
 const LSRN='planograma_relnovo';let relNovo={};try{relNovo=JSON.parse(localStorage.getItem(LSRN)||'{}')||{}}catch{}
-function setRelNovo(k,v){if(k===null)relNovo={};else if(!!relNovo[k]===v)return;else if(v)relNovo[k]=true;else delete relNovo[k];
+/* v1.3 — cada relatório pendente guarda a HORA em que foi carregado (antes era só true). O envio tira a marca só se ela ainda é a mesma
+   que ele viu ao começar (relLimpa): um relatório carregado DURANTE o envio continua pendente e sobe no envio seguinte.
+   Antes, o envio que estava terminando apagava a marca do relatório novo e ele ficava para trás. */
+function setRelNovo(k,v){if(k===null)relNovo={};else if(!v&&!relNovo[k])return;else if(v)relNovo[k]=Date.now();else delete relNovo[k];
   try{localStorage.setItem(LSRN,JSON.stringify(relNovo))}catch{}if(typeof renderBan==='function')renderBan();
   if(v&&typeof agendaEnvio==='function')agendaEnvio()}   // v85: anexou → envia sozinho
+function relLimpa(k,marca){if(relNovo[k]&&relNovo[k]!==marca)return false;setRelNovo(k,false);return true}   // v1.3: só tira se não foi recarregado no meio do envio
 function toast(m){showToast(`<span class="tt">${esc(m)}</span>`,false,3200)}
 /* diagnóstico: qualquer erro de JavaScript aparece na tela (antes o app só "parava" sem dizer nada) */
 let errAt=0;const showErr=m=>{if(Date.now()-errAt<4000)return;errAt=Date.now();try{toast('⚠ Erro no app: '+String(m||'desconhecido').slice(0,140))}catch{}};
