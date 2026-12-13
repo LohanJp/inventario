@@ -75,9 +75,9 @@ async function loadRupFiles(files){if(!rupPronto)await rupRestaura();busy(true,'
   const st={ok:0,fora:0,tr:0,sai:0,cc:0};
   if(RUP&&ok.length){for(const d of novos)rupAplica(d,RUP.deps[d],st);savePed();RUP.dirty=true;rupSave()}
   busy(false);rupStatus();
-  const foi=ok.length?await rupAuto():false;rupStatus();
+  const foi=ok.length&&!multiCarregando?await rupAuto():false;rupStatus();   // v1.4: no "Carregar relatórios" sobe junto com os outros, no fim
   if(ok.length){try{const s=document.querySelector('section.on');if(s)go(s.id.slice(2))}catch{}}
-  toast((ok.length?`⛔ Ruptura do CD (${ok.join(' · ')}): ${f0(st.ok)} confirmadas no Pedido`+(st.sai?` · ${f0(st.sai)} saíram`:'')+(st.cc?` · ${f0(st.cc)} já concluídos depois do relatório`:'')+(st.tr?` · ${f0(st.tr)} com trânsito ou fora da Sist. 1`:'')+(st.fora?` · ${f0(st.fora)} fora do planograma`:'')+(foi?' · nuvem ✓':code()?' — sem internet: vai para a nuvem sozinho depois':''):'')
+  toast((ok.length?`⛔ Ruptura do CD (${ok.join(' · ')}): ${f0(st.ok)} confirmadas no Pedido`+(st.sai?` · ${f0(st.sai)} saíram`:'')+(st.cc?` · ${f0(st.cc)} já concluídos depois do relatório`:'')+(st.tr?` · ${f0(st.tr)} com trânsito ou fora da Sist. 1`:'')+(st.fora?` · ${f0(st.fora)} fora do planograma`:'')+(foi?' · nuvem ✓':multiCarregando?'':code()?' — sem internet: vai para a nuvem sozinho depois':''):'')
     +(velho.length?(ok.length?' · ':'')+'Mais velho que o guardado: '+velho.join(', '):'')
     +(ruim.length?(ok.length||velho.length?' · ':'')+'Não reconheci: '+ruim.join(', ')+' (esperado: relatório de Pedido Reposição)':''))}
 $('f-rup').onchange=e=>{const fs=[...e.target.files];if(fs.length)loadRupFiles(fs);e.target.value=''};

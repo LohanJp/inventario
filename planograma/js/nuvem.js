@@ -587,13 +587,14 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v1.3';
+const APP_VER='v1.4';
 const verNum=v=>{const m=/^v(\d+)\.(\d+)$/.exec(String(v||''));return m?1000*+m[1]+(+m[2]):parseInt(String(v||'').replace(/\D/g,''),10)||0};   // 'v9' < 'v45' < 'v95' < 'v1.1' < 'v1.2' (dez/2026: numeração nova a partir da v1.1)
 function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  'v1.4':['📋 "Carregar relatórios" carrega todos e só no fim manda para a nuvem, num envio só; depois mostra o check do dia (✓ o que veio, ✗ o que faltou ou veio velho, e o que está na nuvem)'],
   'v1.3':['☁️ Relatório carregado enquanto outro está subindo não fica mais para trás: sobe sozinho logo em seguida'],
   'v1.2':['🛠 Telas revisadas: Desfazer e deslizar sempre no cartão certo, busca por código não mostra outro produto, Panfleto e Oferta não voltam nem se sobrescrevem entre aparelhos, Ruptura CD sai assim que o relatório chega'],
   'v1.1':['🛡 Revisão da agência de bugs: o celular e o PC não apagam mais o que o outro marcou (feitos, 🔎, pedido), relatório vazio ou de ontem não estraga os dados, e o app não trava mais quando a nuvem não responde'],

@@ -65,6 +65,7 @@ async function carregaVarios(fs,auto){
     g[/listaplanograma|Relatorio de Planograma/i.test(t)?'p':/Qt\.Transito/i.test(t)?'t':/Vda 12 meses/i.test(t)?'c':typeof ehRupCD==='function'&&ehRupCD(t)?'r':'$'].push(f)}
   /* v1.1: dois arquivos do MESMO tipo → fica o de data/hora mais nova do cabeçalho (antes entrava o 1º da lista, às vezes o velho, sem aviso) */
   for(const k of ['p','c','t'])if(g[k].length>1){g[k].sort((a,b)=>cabTs(cab.get(b))-cabTs(cab.get(a)));pulados.push(...g[k].slice(1).map(f=>f.name));g[k]=g[k].slice(0,1)}
+  const prc0=['p','c'].map(k=>PRC&&PRC[k]&&PRC[k].savedAt||''),rup0=(typeof RUP!=='undefined'&&RUP&&RUP.savedAt)||'';
   const livre=()=>new Promise(r=>{const i=setInterval(()=>{if(!busyT&&!busyH&&!$('load').classList.contains('on')){clearInterval(i);setTimeout(r,900)}},150)});   // espera o leitor terminar (e o aviso dele aparecer)
   const fake=f=>({target:{files:[f],value:''}});
   if(g.j[0]){$('f-plano').onchange(fake(g.j[0]));await livre()}
@@ -75,13 +76,41 @@ async function carregaVarios(fs,auto){
   if(g.$.length&&typeof loadPrecoFiles==='function'){await loadPrecoFiles(g.$);if(auto)await livre()}
   if(pulados.length)toast('Mais de um relatório do mesmo tipo: fiquei com o mais novo · ignorados: '+pulados.join(', '));
   renderFresh();   // v1.1: datas do topo e aviso de "dias diferentes" já certos ao terminar (antes ficava "Trânsito —" até trocar de aba)
-  if(!auto)return;
-  if(!planoRecs.length)return titulo('⚠ Nenhum planograma carregado',120000);
-  if(!navigator.onLine)return titulo('⚠ Sem internet — relatórios carregados, falta enviar',120000);
-  titulo('⏳ Enviando para a nuvem');
-  try{await $('b-up').onclick();await livre();if(typeof prcAuto==='function')await prcAuto();if(typeof rupAuto==='function')await rupAuto()}catch{}
+  /* v1.4 — UM ENVIO SÓ: carrega TODOS no aparelho e só no fim manda para a nuvem (pelo botão ou pelo Alt+R). Depois mostra o check do dia. */
+  const veio={p:!!(g.p[0]||g.j[0]),c:!!g.c[0],t:!!g.t[0],r:g.r.length>0&&rup0!==((RUP&&RUP.savedAt)||''),pp:prc0[0]!==((PRC.p&&PRC.p.savedAt)||''),pc:prc0[1]!==((PRC.c&&PRC.c.savedAt)||'')};
+  if(!planoRecs.length){if(auto)titulo('⚠ Nenhum planograma carregado',120000);return checaRels(veio,false)}
+  if(!navigator.onLine||!code()){if(auto)titulo('⚠ Sem internet — relatórios carregados, falta enviar',120000);return checaRels(veio,false)}
+  if(auto)titulo('⏳ Enviando para a nuvem');
+  try{clearTimeout(envT);if(enviando)await new Promise(r=>{const i=setInterval(()=>{if(!enviando){clearInterval(i);r()}},300)});
+    await $('b-up').onclick();await livre();if(typeof prcAuto==='function')await prcAuto();if(typeof rupAuto==='function')await rupAuto()}catch{}
   const falta=[relNovo.p&&'planograma',relNovo.c&&'cobertura',relNovo.t&&'trânsito'].filter(Boolean);
-  titulo(falta.length?'⚠ Falta enviar: '+falta.join(', '):'✓ Relatórios enviados',120000)}
+  if(auto)titulo(falta.length?'⚠ Falta enviar: '+falta.join(', '):'✓ Relatórios enviados',120000);
+  checaRels(veio,true)}
+/* v1.4 — CHECK DO DIA, no fim do "Carregar relatórios": cada relatório diário → ✓ veio agora (com a data) ou ✗ faltou (e de quando é o
+   que está no aparelho), e se está na nuvem. Data de referência = a mais nova entre Planograma, Cobertura e Trânsito. Ruptura do CD é opcional. */
+function checaRels(veio,enviou){
+  const dd=s=>s?String(s).slice(0,5):'',ref=Math.max(dataNum(currentMeta&&currentMeta.date),dataNum(estoqueMeta&&estoqueMeta.date),dataNum(transitMeta&&transitMeta.date));
+  const P=PRC||{},R=typeof RUP!=='undefined'?RUP:null,rDt=R&&R.deps?Object.values(R.deps).map(D=>D.date).sort((a,b)=>dataNum(b)-dataNum(a))[0]:'';
+  const L=[
+    {n:'Planograma',v:veio.p,d:planoRecs.length&&currentMeta?currentMeta.date:'',nuv:!relNovo.p},
+    {n:'Cobertura',v:veio.c,d:estoqueLoaded&&estoqueMeta?estoqueMeta.date:'',nuv:!relNovo.c},
+    {n:'Trânsito',v:veio.t,d:transitLoaded&&transitMeta?transitMeta.date:'',nuv:!relNovo.t},
+    {n:'Preço normal',v:veio.pp,d:P.p?String(P.p.savedAt||'').slice(0,10):'',nuv:!(P.p&&P.p.dirty),carga:true},
+    {n:'Preço do Clube',v:veio.pc,d:P.c?(P.c.meta&&P.c.meta.date)||String(P.c.savedAt||'').slice(0,10):'',nuv:!(P.c&&P.c.dirty)},
+    {n:'Ruptura do CD',v:veio.r,d:rDt||'',nuv:!(R&&(R.dirty||R.sdirty)),opc:true}];
+  const velho=x=>x.d&&!x.carga&&ref&&dataNum(x.d)<ref;
+  const faltam=L.filter(x=>!x.opc&&(!x.v||velho(x))).map(x=>x.n);
+  const lin=x=>{const ic=x.v&&!velho(x)?'✓':x.opc?'·':'✗',cor=ic==='✓'?'var(--ok)':ic==='·'?'var(--mu, #888)':'var(--cr)';
+    const est=x.v?(velho(x)?`veio, mas é de ${dd(x.d)} (mais velho)`:`${dd(x.d)}`):x.d?`não veio · o do aparelho é de ${dd(x.d)}`:'não veio · nenhum no aparelho';
+    const nv=enviou&&x.d?(x.nuv?' · ☁️ nuvem ✓':' · ☁️ <b>falta enviar</b>'):'';
+    return`<div style="display:flex;gap:8px;padding:5px 0;border-bottom:1px solid var(--ln,#eee)"><b style="color:${cor};width:1.2em;text-align:center">${ic}</b><div style="flex:1;min-width:0"><b>${esc(x.n)}</b>${x.opc?' <small>(opcional)</small>':''}<div style="font-size:13px;opacity:.8">${est}${nv}</div></div></div>`};
+  const tit=faltam.length?`⚠ Falta: ${faltam.join(', ')}`:'✓ Todos os relatórios do dia';
+  const html=L.map(lin).join('')+(enviou?'':`<p style="margin:8px 0 0;font-size:13px">${!planoRecs.length?'Sem planograma: nada foi enviado.':'Sem internet: os relatórios ficam no aparelho e sobem sozinhos quando ela voltar.'}</p>`);
+  let ov=$('chk-ov');if(ov)ov.remove();ov=document.createElement('div');ov.id='chk-ov';ov.className='chk-ov';
+  ov.innerHTML=`<div class="chk-box" role="dialog" aria-modal="true" aria-labelledby="chk-t"><h3 id="chk-t">${esc(tit)}</h3>${html}<button type="button" class="button button-fill" id="chk-ok">OK</button></div>`;
+  const fecha=()=>{ov.remove();removeEventListener('keydown',tecla)},tecla=e=>{if(e.key==='Escape'||e.key==='Enter')fecha()};
+  ov.onclick=e=>{if(e.target===ov)fecha()};document.body.appendChild(ov);$('chk-ok').onclick=fecha;addEventListener('keydown',tecla);try{$('chk-ok').focus()}catch{}
+  return faltam}
 /* ═══ TRÂNSITO: DESDE QUANDO (nov/2026) ═══ o relatório de Trânsito só traz a quantidade, sem data. Aqui o app anota o dia em que
    cada item APARECEU em trânsito e vai contando até chegar:
      · 1ª vez com quantidade no Trânsito → guarda a data daquele relatório (reg)

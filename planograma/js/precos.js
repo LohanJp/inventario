@@ -78,9 +78,9 @@ async function loadPrecoFiles(files){busy(true,'Lendo preços…');const ok=[],r
       PRC.p={map,name:f.name,savedAt:quando,at:0,dirty:true};prcSave('p');ok.push(`Preços ${f0(n)}`)}
   }catch{ruim.push(f.name)}
   busy(false);prcStatus();
-  const foi=ok.length?await prcAuto():false;                       // v56: já manda para a nuvem sozinho (antes só ia no "Enviar para a nuvem")
+  const foi=ok.length&&!multiCarregando?await prcAuto():false;                       // v56: já manda para a nuvem sozinho (antes só ia no "Enviar para a nuvem") · v1.4: no "Carregar relatórios" sobe junto com os outros, no fim
   prcStatus();
-  toast((ok.length?'💲 '+ok.join(' · ')+' itens'+(foi?' · enviado para a nuvem ✓':code()?' — sem internet: vai para a nuvem sozinho depois':''):'')+(ruim.length?(ok.length?' · ':'')+'Não reconheci: '+ruim.join(', ')+' (esperado: PRODUTO.TXT ou o relatório de Preços do Clube)':''))}
+  toast((ok.length?'💲 '+ok.join(' · ')+' itens'+(foi?' · enviado para a nuvem ✓':multiCarregando?'':code()?' — sem internet: vai para a nuvem sozinho depois':''):'')+(ruim.length?(ok.length?' · ':'')+'Não reconheci: '+ruim.join(', ')+' (esperado: PRODUTO.TXT ou o relatório de Preços do Clube)':''))}
 $('f-preco').onchange=e=>{const fs=[...e.target.files];if(fs.length)loadPrecoFiles(fs);e.target.value=''};
 
 /* ── NUVEM: /planograma/{code}/prc/info = {p:{at,name,n,savedAt}, c:{at,name,n,meta,savedAt}} · /prc/p e /prc/c = o mapa em TEXTO (JSON)

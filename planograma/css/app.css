@@ -1073,3 +1073,8 @@ html:not(.dark) .h2-d.bom{color:color-mix(in srgb,var(--ok) 78%,#000)}html:not(.
 /* V15 · Dados: sinal da abertura (forma + cor + palavra) */
 .dg-s{font-weight:700;white-space:nowrap}.dg-s .gl{width:10px;height:10px}.dg-ok{color:var(--ok)}.dg-aten{color:var(--am)}.dg-rup{color:var(--cr)}
 html:not(.dark) .dg-ok{color:color-mix(in srgb,var(--ok) 78%,#000)}html:not(.dark) .dg-rup{color:color-mix(in srgb,var(--cr) 78%,#000)}
+
+/* v1.4 — check dos relatórios no fim do "Carregar relatórios" */
+.chk-ov{position:fixed;inset:0;z-index:13000;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.chk-box{background:var(--f7-page-bg-color,#fff);color:inherit;border-radius:14px;max-width:420px;width:100%;max-height:85vh;overflow:auto;padding:16px 16px 12px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.chk-box h3{margin:0 0 8px;font-size:17px}.chk-box .button{margin-top:12px}
