@@ -20,6 +20,21 @@
      senão qualquer pessoa lista TODOS os códigos e baixa os dados).
 */
 const FB='https://planograma-48711-default-rtdb.firebaseio.com',LSC='planograma_sync_code';
+/* v1.5 (consultoria, rede F2) — gravação SEM ECO: com print=silent o Firebase responde 204 vazio em vez de devolver tudo o que acabou de
+   receber. Nenhuma gravação do app lê a resposta (só r.ok). Medido: cada envio deixa de baixar 1,7 MB (1.867 → 142 KB). ⚠ Nunca em GET (viria vazio).
+   Fonte: firebase.google.com/docs/database/rest/save-data */
+/* v1.5 (F6): os formatos antigos (v76/v81) só precisam ser apagados UMA vez por aparelho e código; antes eram 6 pedidos a cada envio */
+const limpou1x=(c,k)=>{const ch='planograma_limpo_'+k+'_'+c;try{if(localStorage.getItem(ch))return true;localStorage.setItem(ch,'1')}catch{}return false};
+function fbw(url,o){const m=o&&o.method;if(!m||m==='GET')return url;return url+(url.includes('?')?'&':'?')+'print=silent'}
+const fbf=(url,o)=>fetch(fbw(url,o),o);
+/* v1.5 — LEITOR de pacote comprimido ('gz:' + gzip em base64). O app ainda NÃO grava comprimido: isto prepara a compressão (sugestão T1 da
+   consultoria) para que, quando ela vier, os aparelhos já saibam ler. Texto sem 'gz:' passa direto. */
+async function deGz(x){if(typeof x!=='string'||!x.startsWith('gz:')||typeof DecompressionStream==='undefined')return x;
+  try{const bin=Uint8Array.from(atob(x.slice(3)),c=>c.charCodeAt(0));return await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text()}catch{return null}}
+async function deGzDump(n){const D=n&&n.dados;if(!D)return n;   // cópia da nuvem (.json) com pacotes comprimidos → texto normal
+  try{if(D.plano&&D.plano.v3)D.plano.v3=await deGz(D.plano.v3);if(D.estq&&D.estq.v3)D.estq.v3=await deGz(D.estq.v3);
+    if(D.trans&&typeof D.trans.data==='string'){const t=await deGz(D.trans.data);try{D.trans.data=JSON.parse(t)}catch{}}
+    if(D.trreg&&D.trreg.data)D.trreg.data=await deGz(D.trreg.data)}catch{}return n}
 /* código padrão: aparelho novo (sem código salvo) já abre baixando da nuvem. "Definir / alterar código" continua trocando */
 const DEF_CODE='super@38';
 const code=()=>{try{return localStorage.getItem(LSC)||DEF_CODE}catch{return DEF_CODE}};
@@ -59,7 +74,7 @@ const cfParte=url=>{try{return decodeURIComponent(new URL(url).pathname).replace
 async function cfTenta(url,o){const esc=o&&(o.method==='PUT'||o.method==='PATCH');let ult;
   for(let t=0;t<(esc?3:1);t++){if(t){if(navigator.onLine===false)break;await new Promise(r=>setTimeout(r,1500*t))}   // v1.2: sem internet não fica tentando (a tela ficava presa ~36 s)
     const ac=typeof AbortController!=='undefined'?new AbortController():null,tm=ac?setTimeout(()=>ac.abort(),esc?30000:60000):null;
-    try{const r=await fetch(url,ac?{...o,signal:ac.signal}:o);clearTimeout(tm);if(r.status>=500&&t<2){ult=r;continue}return r}
+    try{const r=await fbf(url,ac?{...o,signal:ac.signal}:o);clearTimeout(tm);if(r.status>=500&&t<2){ult=r;continue}return r}
     catch(e){clearTimeout(tm);ult=e;if(!esc)break}}
   if(ult instanceof Response)return ult;throw Error(ult&&ult.name==='AbortError'?'A nuvem demorou demais para responder':'Sem conexão com a nuvem')}
 async function cf(url,o){
@@ -87,13 +102,13 @@ const cuG=(c,path)=>cu(c,path)+'?writeSizeLimit=unlimited';
 const lePack=x=>{try{const o=typeof x==='string'?JSON.parse(x):x;return o&&o.v===2?o:null}catch{return null}};
 function put(c,path,val){
   const url=val===null?cuG(c,path):cu(c,path);
-  fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(val)})
+  fbf(url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(val)})
     .catch(()=>{}); // fire-and-forget para ações do usuário
 }
 
 function patch(c,path,val){
   const url=cu(c,path);
-  return fetch(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(val)});
+  return fbf(url,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(val)});
 }
 
 let lastLocal=0,pedT,cloudDone=new Set();
@@ -159,7 +174,7 @@ function cloudWritePedido(){
       const g=await fetch(cu(c,'live/pedido'));if(!g.ok&&g.status!==404)throw 0;
       const cl=pedArr(await g.json().catch(()=>null)),antes=JSON.stringify(pedido),m=pedMerge(pedido,cl,pedBase);
       if(JSON.stringify(m)!==antes){pedido=m;try{localStorage.setItem(LSP,JSON.stringify(pedido))}catch{}pedRedesenha()}   // entrou/saiu item do outro aparelho
-      const body=pedBody(),r=await fetch(cu(c,'live/pedido'),{method:'PUT',headers:{'Content-Type':'application/json'},body});
+      const body=pedBody(),r=await fbf(cu(c,'live/pedido'),{method:'PUT',headers:{'Content-Type':'application/json'},body});
       if(!r.ok)throw 0;cloudErr='';pedSetBase(JSON.parse(body)||[]);lastLocal=Date.now();
       if(pedBody()===body)setPend('pedido',false);else{cloudBadge();cloudWritePedido()}   // mudou durante o envio: manda de novo
     }catch{cloudErr='sem conexão — o pedido fica neste aparelho e é enviado sozinho quando a internet voltar';cloudBadge()}},400);
@@ -174,7 +189,7 @@ function cloudWriteDep(){
       const v=await g.json().catch(()=>null),nuv=new Set((Array.isArray(v)?v:(v&&typeof v==='object'?Object.values(v):[])).filter(Boolean));
       const m=mescla3(new Set(Object.keys(depMap)),nuv,depBase);
       if(m.size!==Object.keys(depMap).length||[...m].some(k=>!depMap[k])){depMap={};m.forEach(k=>depMap[k]=true);try{localStorage.setItem(LSDEP,JSON.stringify([...m]))}catch{}refreshDep();pedRedesenha()}
-      const body=depBody(),r=await fetch(cu(c,'live/dep'),{method:'PUT',headers:{'Content-Type':'application/json'},body});
+      const body=depBody(),r=await fbf(cu(c,'live/dep'),{method:'PUT',headers:{'Content-Type':'application/json'},body});
       if(!r.ok)throw 0;cloudErr='';setDepBase(new Set(JSON.parse(body)||[]));if(depBody()===body)setPend('dep',false);else cloudWriteDep()
     }catch{cloudErr='sem conexão — a marcação do depósito fica neste aparelho e é enviada sozinha quando a internet voltar';cloudBadge()}},400);
 }
@@ -213,7 +228,7 @@ async function trEnvia(){const c=code();if(!c||!trDirty||!navigator.onLine)retur
 async function trSync(c){const last=await cf(cu(c,'trreg/last')).then(r=>r.json()).catch(()=>undefined);if(last===undefined)return false;
   if(trDirty&&(!last||trReg.last>=last)){trEnvia();return false}
   if(typeof last!=='string'||last<=(trReg.last||''))return false;
-  const txt=await cf(cu(c,'trreg/data')).then(r=>r.json()).catch(()=>null);let v=null;try{v=typeof txt==='string'?JSON.parse(txt):null}catch{}
+  const txt=await deGz(await cf(cu(c,'trreg/data')).then(r=>r.json()).catch(()=>null));let v=null;try{v=typeof txt==='string'?JSON.parse(txt):null}catch{}
   if(!v||!v.reg)return false;trReg={reg:v.reg,saiu:v.saiu||{},last};trDirty=false;trSalva();
   const s=document.querySelector('section.on'),id=s?s.id.slice(2):'';if(id==='home')schedule(renderHome);else if(id==='ped')schedule(renderPed);return true}
 /* Carrega tudo da nuvem (records + transit + live) */
@@ -234,7 +249,7 @@ async function syncEstoque(c,ei){
   if(estoqueLoaded&&tsMeta(estoqueMeta)>tsMeta(ei.meta))return false;     // o do aparelho é mais novo: mantém (envie para a nuvem se quiser)
   const gE=p=>cf(cu(c,p)).then(r=>r.json()).catch(()=>null);
   let data=null;   // v81: v3 (texto) → v2 (colunas soltas) → antigo; usa o primeiro que vier inteiro
-  if(ei.fmt===3){const k=lePack(await gE('estq/v3'));try{data=k?estqUnpack(k):null}catch{data=null}}
+  if(ei.fmt===3){const k=lePack(await deGz(await gE('estq/v3')));try{data=k?estqUnpack(k):null}catch{data=null}}
   if(!data&&ei.fmt>=2){const k=lePack(await gE('estq/v2'));try{data=k?estqUnpack(k):null}catch{data=null}}
   if(!data)data=await gE('estq/data');
   if(!data||typeof data!=='object')return false;
@@ -278,7 +293,8 @@ async function loadFromCloud(c,fundo){
     else busy(true,'Baixando o relatório da nuvem…');
 
     const [rec0,transData]=await Promise.all([gj(pi.fmt===3?'plano/v3':pi.fmt===2?'plano/v2':'plano/records'),ti?gj('trans/data'):Promise.resolve(null)]);   // v76: formato enxuto (fmt 2) ou o antigo, se o PC ainda estiver na versão velha
-    let records=rec0;try{if(pi.fmt>=2){const k=lePack(rec0);records=k?planoUnpack(k):null}}catch{records=null}
+    let records=await deGz(rec0);let transD=await deGz(transData);if(typeof transD==='string')try{transD=JSON.parse(transD)}catch{transD=null}   // v1.5: aceita pacote comprimido
+    try{if(pi.fmt>=2){const k=lePack(records);records=k?planoUnpack(k):null}}catch{records=null}
     if(pi.fmt===3&&!records){const k=lePack(await gj('plano/v2'));try{records=k?planoUnpack(k):null}catch{records=null}}   // v81
     if(pi.fmt>=2&&!records)records=await gj('plano/records');   // v79: o formato novo não chegou inteiro na nuvem → usa o antigo
     if(!Array.isArray(records)||!records.length){busy(false);toast('⚠ Não consegui baixar o planograma'+(cerr?': '+cerr:' (resposta vazia da nuvem)'));return false}
@@ -287,7 +303,7 @@ async function loadFromCloud(c,fundo){
     if(ti&&!tLocNovo)transitMeta=ti.meta||{date:ti.date||'',hora:''};            // data REAL do relatório de Trânsito
     const meta=pi.meta||{filial:pi.filial,date:pi.date,hora:''},chaveAntes=lsKey,metaAntes=currentMeta;
     await loadRecords(records,meta,pi.name||'nuvem',
-      !tLocNovo&&transData&&typeof transData==='object'?transData:null,
+      !tLocNovo&&transD&&typeof transD==='object'?transD:null,
       true /* persist to IDB */,undefined,fundo?'fica':undefined);   // v72: em segundo plano fica na aba e mantém a busca
     try{const r=await idbGet('current');if(r){r.cloudAt=pi.exportedAt;r.transAt=ti?ti.exportedAt:undefined;await idbSave(r);bootCur=r}}catch{}
     await applyLive(c);   // ⚡ applyLive já roda o derive()
@@ -437,7 +453,7 @@ async function enviaNuvem(){
           filial:currentMeta.filial||'',date:currentMeta.date||'',total:planoRecs.length,fmt:3,
           meta:currentMeta})}).then(r=>{if(!r.ok)throw Error('Falha ao enviar info')})
     ]);
-    put(c,'plano/records',null);put(c,'plano/v2',null);put(c,'data',null);put(c,'info',null);   // v76: apaga o formato antigo e o backup da versão velha (data/info de 21/10, que o app não lê)
+    if(!limpou1x(c,'plano')){put(c,'plano/records',null);put(c,'plano/v2',null);put(c,'data',null);put(c,'info',null)}   // v76: apaga o formato antigo e o backup da versão velha (data/info de 21/10, que o app não lê) · v1.5: só 1 vez por aparelho
     relLimpa('p',rv.p);
     }catch(e){fails.push('planograma')}
     if(encSrc&&encItems.length&&encPending)await pushEnc();   // Encarte vai junto, só se foi carregado aqui e ainda não subiu (v1.1: antes subia sempre e podia apagar um Panfleto mais novo de outro aparelho)
@@ -476,7 +492,7 @@ async function enviaNuvem(){
           if(!r1.ok)throw Error('data');
           const r2=await cf(cu(c,'estq/info'),{method:'PUT',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({exportedAt:now,name:(await idbGet('estoque').catch(()=>null)||{}).name||'cobertura',meta:estoqueMeta||null,total:Object.keys(estoqueMap).length,fmt:3})});
-          if(!r2.ok)throw Error('info');put(c,'estq/data',null);put(c,'estq/v2',null);   // v76/v81: apaga os formatos antigos
+          if(!r2.ok)throw Error('info');if(!limpou1x(c,'estq')){put(c,'estq/data',null);put(c,'estq/v2',null)}   // v76/v81: apaga os formatos antigos · v1.5: só 1 vez por aparelho
           eUp=true;relLimpa('c',rv.c);
         }else{eNote=' · cobertura NÃO enviada (nuvem é mais nova)';relLimpa('c',rv.c)}   // v85: decisão tomada — não pergunta de novo
       }catch(e){fails.push('cobertura')}
@@ -576,24 +592,29 @@ if('serviceWorker' in navigator&&/^https?:/.test(location.protocol)){/* ⚡ regi
   /* Versão nova publicada: o SW novo assume o controle → recarrega UMA vez para já mostrar a versão nova
      (antes a 1ª abertura depois de publicar ainda mostrava a versão antiga guardada no aparelho).
      Não recarrega na 1ª instalação nem com uma folha/pergunta aberta (aí só avisa). */
-  const tinhaSW=!!navigator.serviceWorker.controller;let recarregou=false;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!tinhaSW||recarregou)return;recarregou=true;
+  const tinhaSW=window.SWANT!==undefined?window.SWANT:!!navigator.serviceWorker.controller;let recarregou=false;   // v1.5: vem do <head> (index.html)
+  const troca=()=>{if(!tinhaSW||recarregou)return;recarregou=true;
     /* espera o app ficar livre: sem folha/pergunta aberta, sem carregamento em andamento (#load) e sem digitação recente */
     const livre=()=>!abrindo&&!(typeof overlayOn==='function'&&overlayOn())&&!$('load').classList.contains('on')&&Date.now()-ultTecla>1500;   // v72: nunca no meio da abertura
     if(livre())return location.reload();
     toast('Versão nova do app pronta — ela entra assim que você terminar o que está fazendo');
-    const t=setInterval(()=>{if(livre()){clearInterval(t);try{const pt=$('pf-txt');if(pt)localStorage.setItem(LSPF,pt.value)}catch{}location.reload()}},2000)});
+    const t=setInterval(()=>{if(livre()){clearInterval(t);try{const pt=$('pf-txt');if(pt)localStorage.setItem(LSPF,pt.value)}catch{}location.reload()}},2000)};
   let ultTecla=0;addEventListener('input',()=>{ultTecla=Date.now()},true);
+  navigator.serviceWorker.addEventListener('controllerchange',troca);if(window.SWTROCA)troca();   // v1.5: a troca pode ter chegado antes deste arquivo
   addEventListener('load',()=>idle(()=>navigator.serviceWorker.register('./sw.js').then(reg=>reg.update()).catch(()=>{})))}
+/* v1.5 (consultoria, armazenamento F7) — pede armazenamento PROTEGIDO: sem isso o Android pode apagar os dados do app inteiro (inclusive o que
+   ainda não subiu) quando o celular fica sem espaço. Se o Chrome negar, fica como antes. Fonte: web.dev/articles/persistent-storage */
+let armProt=null;addEventListener('load',()=>setTimeout(async()=>{try{if(navigator.storage&&navigator.storage.persist){armProt=await navigator.storage.persisted()||await navigator.storage.persist();mostraVersao()}}catch{}},4000));
 /* versão do app na aba Dados (nome do cache do SW, ex.: v34) — para conferir se o aparelho já pegou a atualização */
 /* APP_VER = versão do CÓDIGO que está rodando. ⚠ Mantenha igual ao V do sw.js (o teste de fumaça confere). */
-const APP_VER='v1.4';
+const APP_VER='v1.5';
 const verNum=v=>{const m=/^v(\d+)\.(\d+)$/.exec(String(v||''));return m?1000*+m[1]+(+m[2]):parseInt(String(v||'').replace(/\D/g,''),10)||0};   // 'v9' < 'v45' < 'v95' < 'v1.1' < 'v1.2' (dez/2026: numeração nova a partir da v1.1)
-function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER}
+function mostraVersao(){const el=$('app-ver');if(el)el.textContent='Versão do app: '+APP_VER+(armProt===true?' · armazenamento protegido':armProt===false?' · armazenamento comum':'')}
 addEventListener('load',()=>setTimeout(mostraVersao,3000));
 /* ═══ NOVIDADES (nov/2026): depois de atualizar, o Resumo mostra o que mudou (1 vez por versão). Na 1ª instalação não aparece.
    Ao publicar uma versão com mudança visível, acrescente aqui a chave da versão (a mesma do sw.js, ex.: 'v43'). ═══ */
 const NOVIDADES={
+  'v1.5':['⚡ Consultoria: lista de Produtos mais leve, envio sem baixar 1,7 MB à toa, atualização do app baixa só o que mudou, menos pedidos à nuvem por envio e armazenamento protegido no celular'],
   'v1.4':['📋 "Carregar relatórios" carrega todos e só no fim manda para a nuvem, num envio só; depois mostra o check do dia (✓ o que veio, ✗ o que faltou ou veio velho, e o que está na nuvem)'],
   'v1.3':['☁️ Relatório carregado enquanto outro está subindo não fica mais para trás: sobe sozinho logo em seguida'],
   'v1.2':['🛠 Telas revisadas: Desfazer e deslizar sempre no cartão certo, busca por código não mostra outro produto, Panfleto e Oferta não voltam nem se sobrescrevem entre aparelhos, Ruptura CD sai assim que o relatório chega'],

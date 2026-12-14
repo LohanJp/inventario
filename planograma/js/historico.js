@@ -21,7 +21,8 @@ async function histEnvia(c){
     const p=typeof precoDe==='function'?precoDe(r):null;
     up[r.produto+'/'+dd]=[hR2(e),hR2(m),hR2(t),p?hR2(p.n):0,p?hR2(p.c):0];n++}
   if(!n)return 0;
-  await histConserta(c,ym).catch(()=>{});
+  {const ch='planograma_histconserta_'+c;let f='';try{f=localStorage.getItem(ch)||''}catch{}   // v1.5 (F6): o conserto do erro de nov/2026 roda 1 vez por mês (antes baixava ~138 KB a cada envio)
+   if(f!==ym){await histConserta(c,ym).catch(()=>{});try{localStorage.setItem(ch,ym)}catch{}}}
   const rs=await cf(cuG(c,'hist/'+ym),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(up)});   // ⚠ JSON puro: a "/" em "produto/dia" é o caminho (v80 trocava por "_")
   if(!rs.ok)throw Error('hist');
   put(c,'hist/'+hMes(ym,-H_MESES),null);   // v84: mês atual + 12 anteriores = 13 meses          // o mês que passou dos 13 sai (apagar de novo um mês vazio não custa nada)

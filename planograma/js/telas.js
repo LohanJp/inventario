@@ -83,7 +83,7 @@ function go(s,fromPop){
  $('tab-title').textContent=TITLES[s]||'';
  if(s==='home')renderHome();if(s==='prod')renderList(true);if(s==='data')renderData();if(s==='ped')renderPed();
  if(s==='enc'){axSeg();if(axCur==='pan')pfOpen();if(axCur==='dia')ofOpen();if(axCur==='enc'&&(encDirty||encItems.length))renderEnc()}   // v1.2: sempre redesenha ao abrir
- el.scrollTop=0;
+ if(s!=='prod'||prodY>0)el.scrollTop=0;   // v1.5: em Produtos o renderList(true) já voltou ao topo (sem escrita = sem layout forçado)
  if(s!==curTab&&s!=='prod'&&!document.documentElement.classList.contains('abr'))anima(el,[{opacity:0},{opacity:1}],140);   // v92 (A7): só opacidade e sem Produtos (medido: com a lista virtual custa +100 a 150 ms de CPU a 4×; deslocar recalcula os content-visibility)
  if(!fromPop&&s!==curTab){                                      // registra no histórico (home → aba; entre abas não empilha)
    if(s==='home'){pushDepois='';if(tabPushed){tabPushed=false;skipPop=true;history.back()}else if(!skipPop)history.replaceState({s:'home'},'')}
@@ -258,6 +258,13 @@ function ensureVL(){if(vl)return vl;CH=medeCartao();
   vl=app.virtualList.create({el:$('list'),items:[],height:CH||120,renderItem:r=>card(r),scrollableParentEl:$('s-prod'),setListHeight:true,cols:vlCols(),rowsBefore:10,rowsAfter:5});   // janela menor = cada redesenho troca menos cartões (tranco menor ao rolar rápido)
   return vl}
 window.addEventListener('resize',debounce(ajustaAltura,150));   // girou o celular / mudou o tamanho da letra: mede de novo
+/* v1.5 (consultoria, execução F1) — Produtos mede a tela 1 vez em vez de 3 a cada toque: 1) a lista virtual do F7 se redesenhava ao mostrar a aba
+   (evento DOM tab:show → handleResize, com layout forçado) e logo depois o renderList(true) redesenhava de novo. O renderList SEMPRE roda depois
+   de mostrar Produtos (go → renderList), então o tab:show do #s-prod não chega mais na lista (o app usa o app.on('tabShow'), outro canal).
+   2) a posição da rolagem fica guardada por um ouvinte passivo: o renderList não precisa LER scrollTop (a leitura forçava outro layout).
+   Medido (celular 4× lento): abrir Produtos 432 → 328 ms · ordenar 144 → 60 ms · PC 128 → 88 ms. */
+$('s-prod').parentNode.addEventListener('tab:show',e=>{if(e.target===$('s-prod'))e.stopPropagation()},true);
+let prodY=0;$('s-prod').addEventListener('scroll',()=>{prodY=$('s-prod').scrollTop},{passive:true});
 function renderList(reset){if(abrindo)return;   // v72: o texto digitado fica guardado em F.q e é aplicado quando os dados chegam
 const T=toks(F.q);
  refreshDep();{const n=nFiltros(),fb=$('flt-btn');$('flt-n').textContent=n;$('flt-n').hidden=!n;fb.classList.toggle('on',!!n);   // botão "Filtros" com quantos estão ligados
@@ -301,7 +308,7 @@ if(FM&&!fo){F.fg='';$('q').value=F.q}   // fornecedor sumiu (relatório novo): v
  $('list-empty').hidden=!!list.length;$('exp-txt').hidden=!list.length;
  if(!$('s-prod').classList.contains('on')&&!vl)return;                     // a lista virtual nasce quando a aba abre (precisa da altura da tela)
  ensureVL().replaceAllItems(list);if(!CH)ajustaAltura();   // aba estava escondida na 1ª vez: mede agora
- if(reset&&$('s-prod').scrollTop>0)$('s-prod').scrollTop=0}
+ if(reset&&prodY>0){$('s-prod').scrollTop=0;prodY=0}}
 /* escolheu (abriu) um item achado na busca que algum filtro esconderia → desmarca só esse(s) filtro(s), para ele não sumir da lista depois */
 function relaxFiltersFor(r){
   const off=[];

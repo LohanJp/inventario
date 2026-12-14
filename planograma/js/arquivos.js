@@ -249,7 +249,7 @@ function nuvemToBackup(n){const D=n.dados||{},P=D.plano||{},E=D.estq||{},T=D.tra
     precos:(()=>{const R=D.prc||{},I=R.info||{},o={};for(const k of['p','c']){let m=null;try{m=typeof R[k]==='string'?JSON.parse(R[k]):R[k]}catch{}   // v83: preços (antes se perdiam ao importar)
       if(m&&typeof m==='object')o[k]={map:m,name:(I[k]&&I[k].name)||'nuvem',meta:(I[k]&&I[k].meta)||null,savedAt:(I[k]&&I[k].savedAt)||''}}return o.p||o.c?o:null})(),
     rupcd:(()=>{const R=D.rup||{};let d=null;try{d=typeof R.d==='string'?JSON.parse(R.d):null}catch{}return d&&typeof d==='object'?{deps:d,name:R.name||'nuvem',savedAt:R.savedAt||''}:null})()}}
-async function importBackup(text,fname){try{let b=JSON.parse(text);if(b&&b.app==='planograma-nuvem')b=nuvemToBackup(b);if(b.app!=='planograma'||!Array.isArray(b.records))throw 0;
+async function importBackup(text,fname){try{let b=JSON.parse(text);if(b&&b.app==='planograma-nuvem')b=nuvemToBackup(await deGzDump(b));if(b.app!=='planograma'||!Array.isArray(b.records))throw 0;
  const meta=b.meta||{};
  if(!b.transit){transitMap={};transitLoaded=false;transitMeta=null;if(idb)idbSave({id:'transitmeta',meta:null}).catch(()=>{})}   // backup sem Trânsito: não mistura com o Trânsito antigo do aparelho
  if(b.transit&&b.transitMeta&&typeof b.transitMeta==='object'){transitMeta=b.transitMeta;if(idb)idbSave({id:'transitmeta',meta:transitMeta}).catch(()=>{})}
